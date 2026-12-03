@@ -86,7 +86,9 @@ fn outline(path: &str) -> Vec<Vec<Point>> {
                 if ring.len() > 2 {
                     rings.push(std::mem::take(&mut ring));
                 }
+                // A drawing command right after Z starts from the old start.
                 ring.clear();
+                ring.push(start);
                 current = start;
                 last_cubic = None;
                 last_quad = None;
@@ -395,6 +397,48 @@ mod tests {
         let dome = "M2 12A10 10 0 0 1 22 12Z";
         assert_eq!(coverage(dome, [12.0, 4.0]), 255);
         assert_eq!(coverage(dome, [12.0, 18.0]), 0);
+    }
+
+    #[test]
+    fn line_commands_absolute_and_relative_draw_the_same_square() {
+        let square = mask("M4 4L20 4L20 20L4 20Z", 48);
+        assert_eq!(mask("M4 4H20V20H4Z", 48), square);
+        assert_eq!(mask("m4 4l16 0l0 16l-16 0z", 48), square);
+        assert_eq!(mask("M4 4h16v16h-16z", 48), square);
+        assert_eq!(
+            mask("M4 4 20 4 20 20 4 20Z", 48),
+            square,
+            "implicit L after M"
+        );
+    }
+
+    #[test]
+    fn a_command_right_after_z_starts_from_the_subpath_start() {
+        // After Z the pen is back at (4,4); this second triangle needs it.
+        let two = "M4 4H12V12ZL20 4V12Z";
+        assert_eq!(coverage(two, [10.0, 6.0]), 255);
+        assert_eq!(
+            coverage(two, [18.0, 6.0]),
+            255,
+            "second triangle kept its first vertex"
+        );
+    }
+
+    #[test]
+    fn quadratic_and_smooth_curves_bulge_where_their_controls_pull() {
+        let hump = "M2 12Q12 -8 22 12Z";
+        assert_eq!(coverage(hump, [12.0, 6.0]), 255);
+        assert_eq!(coverage(hump, [12.0, 14.0]), 0);
+        // T reflects the last control: up over the first half, down over the second.
+        let wave = "M2 12Q7 2 12 12T22 12Z";
+        assert_eq!(coverage(wave, [7.0, 9.0]), 255);
+        assert_eq!(coverage(wave, [17.0, 15.0]), 255);
+        assert_eq!(coverage(wave, [7.0, 15.0]), 0);
+        // S reflects the last cubic control the same way.
+        let curl = "M2 12C2 2 12 2 12 12S22 22 22 12Z";
+        assert_eq!(coverage(curl, [7.0, 8.0]), 255);
+        assert_eq!(coverage(curl, [17.0, 16.0]), 255);
+        assert_eq!(coverage(curl, [7.0, 16.0]), 0);
     }
 
     #[test]
