@@ -27,7 +27,8 @@ const FOOTER_H: f32 = 30.0;
 const FOOTER_PAD: i8 = 16;
 const FOOTER_ICON: f32 = 13.0;
 const GITHUB_URL: &str = "https://github.com/danted4/torrenter/issues";
-const DISCORD_URL: &str = "https://discord.com/channels/1578073922103021619";
+/// The danted4 server's permanent invite (no expiry): channel links only open for members.
+const DISCORD_URL: &str = "https://discord.gg/bpbrggYFVt";
 const INDETERMINATE_HZ: f32 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
