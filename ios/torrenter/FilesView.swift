@@ -187,6 +187,8 @@ struct PageBar: View {
     var note: String?
     /// GitHub and Discord at the far right (the settings page).
     var links = false
+    /// A link could not be opened: its name.
+    var onLinkFailed: (String) -> Void = { _ in }
     let colors: Palette
     let onBack: () -> Void
 
@@ -222,8 +224,14 @@ struct PageBar: View {
                 }
                 if links {
                     HStack(spacing: 4) {
-                        BrandLink(mark: "GitHubMark", name: "GitHub", url: BrandLinks.github, colors: colors)
-                        BrandLink(mark: "DiscordMark", name: "Discord", url: BrandLinks.discord, colors: colors)
+                        BrandLink(
+                            mark: "GitHubMark", name: "GitHub", url: BrandLinks.github,
+                            colors: colors, onFailed: onLinkFailed
+                        )
+                        BrandLink(
+                            mark: "DiscordMark", name: "Discord", url: BrandLinks.discord,
+                            colors: colors, onFailed: onLinkFailed
+                        )
                     }
                 }
             }
@@ -242,16 +250,22 @@ enum BrandLinks {
 }
 
 /// A mark (Simple Icons, CC0, a template SVG in the asset catalog) and its
-/// name that open `url`: dim, lit with an outline while pressed.
+/// name that open `url`: dim, lit with an outline while pressed. The tap area
+/// is at least 44 pt tall even though the outline is small.
 struct BrandLink: View {
     let mark: String
     let name: String
     let url: URL
     let colors: Palette
+    let onFailed: (String) -> Void
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button { openURL(url) } label: { EmptyView() }
+        Button {
+            openURL(url) { accepted in
+                if !accepted { onFailed(name) }
+            }
+        } label: { EmptyView() }
             .buttonStyle(Style(mark: mark, name: name, colors: colors))
             .accessibilityLabel("open \(name)")
     }
@@ -278,6 +292,7 @@ struct BrandLink: View {
                 RoundedRectangle(cornerRadius: 4)
                     .stroke(configuration.isPressed ? colors.fg : .clear, lineWidth: 1)
             )
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
     }

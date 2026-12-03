@@ -399,7 +399,13 @@ private fun AppScreen(
         }
         notice?.let { Text(it, color = palette.fail, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
         if (settingsOpen) {
-            PageBar(name = "settings", palette = palette, onBack = { settingsOpen = false }, links = true)
+            PageBar(
+                name = "settings",
+                palette = palette,
+                onBack = { settingsOpen = false },
+                links = true,
+                onLinkFailed = { notice = "could not open $it" },
+            )
             SettingsScreen(
                 palette = palette,
                 themeId = themeId,
