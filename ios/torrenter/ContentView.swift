@@ -26,7 +26,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             header(colors)
             if settingsOpen {
-                PageBar(name: "settings", colors: colors) { settingsOpen = false }
+                PageBar(name: "settings", links: true, colors: colors) { settingsOpen = false }
                 SettingsView(themeId: $themeId, tab: $settingsTab)
             } else if owner.filesOpen != nil {
                 FilesView(list: owner.fileList, owner: owner, colors: colors)

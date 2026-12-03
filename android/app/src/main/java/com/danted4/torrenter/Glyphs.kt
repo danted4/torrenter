@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -247,6 +255,8 @@ fun PageBar(
     onBack: () -> Unit,
     detail: String? = null,
     note: String? = null,
+    /** GitHub and Discord at the far right (the settings page). */
+    links: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,6 +278,12 @@ fun PageBar(
                 modifier = Modifier.weight(1f),
             )
             note?.let { Text(it, color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+            if (links) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BrandLink(Links.GITHUB_MARK, "GitHub", Links.GITHUB, palette)
+                    BrandLink(Links.DISCORD_MARK, "Discord", Links.DISCORD, palette)
+                }
+            }
         }
         androidx.compose.material3.HorizontalDivider(color = mix(palette.rowAlt, palette.dim, 0.35f))
     }
@@ -358,5 +374,54 @@ fun UploadGlyph(
         drawPath(page, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
         drawLine(color, Offset(10f * u, 1.5f * u), Offset(10f * u, 4.5f * u), stroke, StrokeCap.Round)
         drawLine(color, Offset(10f * u, 4.5f * u), Offset(13f * u, 4.5f * u), stroke, StrokeCap.Round)
+    }
+}
+
+/** Where to report a problem and where to talk; the same on desktop and iOS. */
+object Links {
+    const val GITHUB = "https://github.com/danted4/torrenter/issues"
+
+    /** The danted4 server's permanent invite to #welcome (no expiry). */
+    const val DISCORD = "https://discord.gg/m2DGuDDx3b"
+
+    /** Simple Icons `github` (CC0), 24-unit view box. */
+    const val GITHUB_MARK = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+
+    /** Simple Icons `discord` (CC0), 24-unit view box. */
+    const val DISCORD_MARK = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"
+}
+
+/** A mark and its name that open [url]: dim, lit with an outline while pressed. */
+@Composable
+fun BrandLink(
+    mark: String,
+    name: String,
+    url: String,
+    palette: Palette,
+) {
+    val uri = LocalUriHandler.current
+    val path = remember(mark) { PathParser().parsePathString(mark).toPath() }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val color = if (pressed) palette.fg else palette.dim
+    val shape = RoundedCornerShape(4.dp)
+    Row(
+        modifier =
+            Modifier
+                .border(1.dp, if (pressed) palette.fg else Color.Transparent, shape)
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    onClickLabel = "open $name",
+                    role = Role.Button,
+                ) { runCatching { uri.openUri(url) } }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Canvas(modifier = Modifier.size(14.dp)) {
+            scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color) }
+        }
+        Text(name, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }
 }

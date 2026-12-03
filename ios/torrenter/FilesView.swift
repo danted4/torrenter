@@ -185,6 +185,8 @@ struct PageBar: View {
     let name: String
     var detail: String?
     var note: String?
+    /// GitHub and Discord at the far right (the settings page).
+    var links = false
     let colors: Palette
     let onBack: () -> Void
 
@@ -218,10 +220,65 @@ struct PageBar: View {
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundColor(colors.dim)
                 }
+                if links {
+                    HStack(spacing: 4) {
+                        BrandLink(mark: "GitHubMark", name: "GitHub", url: BrandLinks.github, colors: colors)
+                        BrandLink(mark: "DiscordMark", name: "Discord", url: BrandLinks.discord, colors: colors)
+                    }
+                }
             }
             Rectangle()
                 .fill(mix(colors.rowAlt, colors.dim, 0.35))
                 .frame(height: 1)
+        }
+    }
+}
+
+/// Where to report a problem and where to talk; the same on desktop and Android.
+enum BrandLinks {
+    static let github = URL(string: "https://github.com/danted4/torrenter/issues")!
+    /// The danted4 server's permanent invite to #welcome (no expiry).
+    static let discord = URL(string: "https://discord.gg/m2DGuDDx3b")!
+}
+
+/// A mark (Simple Icons, CC0, a template SVG in the asset catalog) and its
+/// name that open `url`: dim, lit with an outline while pressed.
+struct BrandLink: View {
+    let mark: String
+    let name: String
+    let url: URL
+    let colors: Palette
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { openURL(url) } label: { EmptyView() }
+            .buttonStyle(Style(mark: mark, name: name, colors: colors))
+            .accessibilityLabel("open \(name)")
+    }
+
+    private struct Style: ButtonStyle {
+        let mark: String
+        let name: String
+        let colors: Palette
+
+        func makeBody(configuration: Configuration) -> some View {
+            let color = configuration.isPressed ? colors.fg : colors.dim
+            HStack(spacing: 5) {
+                Image(mark)
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: 14, height: 14)
+                Text(name)
+                    .font(.system(size: 12, design: .monospaced))
+            }
+            .foregroundColor(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(configuration.isPressed ? colors.fg : .clear, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
         }
     }
 }
