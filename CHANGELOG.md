@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [3.10.2] - 2026-12-04
+
 ### Added
 
 - **GitHub and Discord in a bar along the bottom** of the desktop window: a thin bar with a thin rule says where to report a problem (**GitHub**, the issues page) and where to talk about torrenter (**Discord**), each with its mark and name, lit on hover. Toasts now sit above the bar instead of over it. The marks are Simple Icons' paths (CC0), drawn in code at the screen's scale (no image files or SVG crate).
