@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [3.10.3] - 2026-12-05
+
+### Changed
+
+- **"torrenter" leads the desktop title:** the header said `danted4/torrenter v3.10.2`, and clicking any of it went back to the main page. It now reads **torrenter**, large, then `v3.10.3 · by danted4` small and dim, centred beside it, the same as ytd's header. **torrenter** goes back to the main page; the version opens that exact release on GitHub, and **danted4** opens the author's GitHub profile. Both light up on hover and show where they go. The window title and the CLI banner are unchanged.
+
 ## [3.10.2] - 2026-12-04
 
 ### Added
