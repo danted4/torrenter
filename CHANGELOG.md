@@ -11,6 +11,10 @@ All notable changes to this project are documented here.
 - **"torrenter" leads the title on Android and iOS too:** the phone header said `danted4/torrenter v3.10.3`. It now matches the desktop: the brand mark and **torrenter**, then `v3.10.4 · by danted4` small and dim. Tapping **torrenter** goes back to the main screen as before; the version opens that exact release on GitHub and **danted4** the author's profile, in the system browser (a notice says so if one cannot open). The links get an outline while pressed and a full-size tap area although the text is small. On a narrow phone the small line sits under the wordmark instead of beside it. The names and links come from the shared engine, the same as the desktop's.
 - **GitHub and Discord on the main screen too (Android and iOS):** the two links now also end the **MAGNET ⇄ HTTP** row, not only the settings bar, and both rows have the same height, so **← settings** lands where **MAGNET ⇄ HTTP** was and the links stay put. On phones they're the marks alone, a little larger, to keep the row lean.
 
+### Fixed
+
+- **Android:** the **⇄** between MAGNET and HTTP was drawn at a third of its size (squashed) on dense screens; it's sized in dp now. The Discord mark is no longer garbled.
+
 ## [3.10.3] - 2026-12-05
 
 ### Changed

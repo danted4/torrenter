@@ -237,10 +237,12 @@ private fun SwapArrows(color: Color) {
     Canvas(Modifier.size(22.dp, 16.dp)) {
         val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
         val c = Offset(size.width / 2f, size.height / 2f)
-        val w = 7f
-        val head = 3.2f
-        val topY = c.y - 3.6f
-        val botY = c.y + 3.6f
+        // In dp, not pixels: raw pixel sizes drew the arrows a third of
+        // their size (squashed) on a ~3x screen.
+        val w = 7.dp.toPx()
+        val head = 3.2.dp.toPx()
+        val topY = c.y - 3.6.dp.toPx()
+        val botY = c.y + 3.6.dp.toPx()
         val left = c.x - w
         val right = c.x + w
         drawLine(color, Offset(left, topY), Offset(right, topY), stroke.width, StrokeCap.Round)
