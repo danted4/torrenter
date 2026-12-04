@@ -3986,7 +3986,7 @@ fn owner_profile() -> (&'static str, String) {
     (owner, format!("https://github.com/{owner}"))
 }
 
-/// The header: "torrenter" as the wordmark, then "vX.Y.Z · by danted4" small
+/// The header: "torrenter" as the wordmark, then "v1.2.3 · by danted4" small
 /// and dim, centred on it vertically, under one wash. "torrenter" goes back to
 /// the main page (true when clicked); the version opens its GitHub release and
 /// the owner their GitHub profile. " · by " is not a link.
@@ -4032,6 +4032,7 @@ fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> bool {
     let id = ui.id().with("title");
     let home = click_cursor(ui.interact(word_rect, id.with("home"), Sense::click()))
         .on_hover_text("main page");
+    home.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "main page"));
     let link = |ui: &mut egui::Ui, rect: egui::Rect, key: &str, label: &str, url: &str| {
         // A little taller than the text so the small line is easy to hit.
         let hit = rect.expand2(egui::vec2(0.0, 3.0));
@@ -4049,6 +4050,16 @@ fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> bool {
 
     let painter = ui.painter();
     paint_brush_stroke(painter, inner_rect);
+    // The links light up on focus; the wordmark is fg already, so it gets a
+    // ring instead.
+    if home.has_focus() {
+        painter.rect_stroke(
+            word_rect.expand(2.0),
+            4.0,
+            Stroke::new(1.0_f32, palette.fg),
+            egui::StrokeKind::Outside,
+        );
+    }
     painter.galley(word_rect.min, word, palette.fg);
     painter.galley(ver_rect.min, ver, tone(ver_lit));
     painter.galley(by_pos, by, palette.dim);
