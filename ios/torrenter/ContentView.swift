@@ -183,27 +183,17 @@ struct ContentView: View {
 
     private func header(_ colors: Palette) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            // The title doubles as "home": back to the main screen.
-            Button {
-                settingsOpen = false
-                owner.filesOpen = nil
-            } label: {
-                HStack(spacing: 10) {
-                    Image("Brand")
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                    Text(owner.bannerText.isEmpty ? "torrenter" : owner.bannerText)
-                        .font(.system(.title3, design: .monospaced))
-                        .foregroundColor(colors.fg)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("main screen")
+            // "torrenter" doubles as "home": back to the main screen.
+            TitleLockup(
+                parts: owner.title,
+                colors: colors,
+                onHome: {
+                    settingsOpen = false
+                    owner.filesOpen = nil
+                },
+                onLinkFailed: { owner.notice = "could not open \($0)" }
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
             // The header never changes: the cog only opens settings; inner
             // pages go back from their own page bar.
             Button {

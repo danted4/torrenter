@@ -3,6 +3,16 @@ import XCTest
 @testable import torrenter
 
 final class FormatTests: XCTestCase {
+    func testTitlePartsLinkTheExactReleaseAndTheOwner() {
+        let parts = titleParts()
+        XCTAssertEqual(parts.name, "torrenter")
+        XCTAssertEqual(parts.owner, "danted4")
+        XCTAssertTrue(parts.version.hasPrefix("v"))
+        XCTAssertEqual(parts.ownerUrl, "https://github.com/danted4")
+        XCTAssertEqual(parts.releaseUrl, "https://github.com/danted4/torrenter/releases/tag/\(parts.version)")
+        XCTAssertNotNil(URL(string: parts.releaseUrl))
+    }
+
     func testFormatsZeroAndKnownSizes() {
         XCTAssertEqual(formatSize(0), "0.00 B")
         XCTAssertEqual(formatSize(512), "512.00 B")

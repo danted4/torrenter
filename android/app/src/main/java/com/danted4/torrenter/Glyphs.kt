@@ -1,6 +1,7 @@
 package com.danted4.torrenter
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +28,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uniffi.torrenter.TitleParts
 
 @Composable
 fun ModeSwitch(
@@ -440,4 +446,101 @@ fun BrandLink(
             Text(name, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
         }
     }
+}
+
+/**
+ * The header title, the same as the desktop's: the brand mark and
+ * "torrenter" (back to the main screen), then "v1.2.3 · by danted4" small and
+ * dim. The version opens its GitHub release and the owner their profile; both
+ * light up with an outline while pressed. The small line sits beside the
+ * wordmark, centred on it, and drops under it when the row is too narrow.
+ */
+@Composable
+fun TitleLockup(
+    parts: TitleParts,
+    palette: Palette,
+    onHome: () -> Unit,
+    onLinkFailed: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Row(
+                modifier = Modifier.clickable(onClickLabel = "main screen", role = Role.Button, onClick = onHome),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MARK_GAP),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_brand),
+                    contentDescription = null,
+                    modifier = Modifier.size(MARK_SIZE),
+                )
+                Text(parts.name, color = palette.fg, fontFamily = FontFamily.Monospace, fontSize = 24.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TitleLink(parts.version, "the release page", parts.releaseUrl, palette, onLinkFailed)
+                Text(" · by ", color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                TitleLink(parts.owner, "the profile", parts.ownerUrl, palette, onLinkFailed)
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val word = measurables[0].measure(loose)
+        val line = measurables[1].measure(loose)
+        val gap = 8.dp.roundToPx()
+        if (word.width + gap + line.width <= constraints.maxWidth) {
+            val height = maxOf(word.height, line.height)
+            layout(constraints.constrainWidth(word.width + gap + line.width), constraints.constrainHeight(height)) {
+                word.place(0, (height - word.height) / 2)
+                line.place(word.width + gap, (height - line.height) / 2)
+            }
+        } else {
+            // Under the wordmark's text, not under the mark.
+            val indent = (MARK_SIZE + MARK_GAP).roundToPx()
+            val width = maxOf(word.width, indent + line.width)
+            layout(constraints.constrainWidth(width), constraints.constrainHeight(word.height + line.height)) {
+                word.place(0, 0)
+                line.place(indent, word.height)
+            }
+        }
+    }
+}
+
+private val MARK_SIZE = 28.dp
+private val MARK_GAP = 10.dp
+
+/**
+ * One link in the title's small line. The text stays small; Compose widens
+ * the touch area of a small clickable to 48 dp on its own.
+ */
+@Composable
+private fun TitleLink(
+    text: String,
+    name: String,
+    url: String,
+    palette: Palette,
+    onFailed: (String) -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Text(
+        text,
+        color = if (pressed) palette.fg else palette.dim,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        modifier =
+            Modifier
+                .border(1.dp, if (pressed) palette.fg else Color.Transparent, RoundedCornerShape(3.dp))
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    onClickLabel = "open $name",
+                    role = Role.Button,
+                ) {
+                    if (runCatching { uri.openUri(url) }.isFailure) onFailed(name)
+                }
+                .padding(horizontal = 2.dp, vertical = 1.dp),
+    )
 }

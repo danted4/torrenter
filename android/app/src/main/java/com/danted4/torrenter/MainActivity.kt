@@ -14,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,7 +58,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +69,9 @@ import uniffi.torrenter.Engine
 import uniffi.torrenter.JobFilesView
 import uniffi.torrenter.JobView
 import uniffi.torrenter.Kind
-import uniffi.torrenter.banner
 import uniffi.torrenter.debridServices
 import uniffi.torrenter.inspectTorrentFile
+import uniffi.torrenter.titleParts
 
 class MainActivity : ComponentActivity() {
     private val notify =
@@ -127,6 +125,7 @@ private fun AppScreen(
     val prefs = activity.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val title = remember { titleParts() }
     var batteryWarned by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var magnet by remember { mutableStateOf(true) }
@@ -352,28 +351,17 @@ private fun AppScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // The title doubles as "home": back to the main screen.
-            Row(
-                modifier =
-                    Modifier.weight(1f).clickable {
-                        settingsOpen = false
-                        filesOpen = null
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_brand),
-                    contentDescription = "torrenter",
-                    modifier = Modifier.size(28.dp),
-                )
-                Text(
-                    banner(),
-                    color = palette.fg,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            // "torrenter" doubles as "home": back to the main screen.
+            TitleLockup(
+                parts = title,
+                palette = palette,
+                onHome = {
+                    settingsOpen = false
+                    filesOpen = null
+                },
+                onLinkFailed = { notice = "could not open $it" },
+                modifier = Modifier.weight(1f),
+            )
             // A back arrow while settings fill the screen.
             // The header never changes: the cog only opens settings; inner
             // pages go back from their own page bar.

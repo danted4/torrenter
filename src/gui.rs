@@ -3978,14 +3978,6 @@ fn layout_glass_text(
     response
 }
 
-/// The release page of the running version (not `/releases/latest`).
-fn release_url() -> String {
-    format!(
-        "https://github.com/{}/releases/tag/{VERSION_TAG}",
-        identity::REPO
-    )
-}
-
 /// What a click on the header title asks for.
 enum TitleClick {
     /// "torrenter": back to the main page.
@@ -3994,24 +3986,15 @@ enum TitleClick {
     Open(&'static str, String),
 }
 
-/// The owner's name and GitHub profile.
-fn owner_profile() -> (&'static str, String) {
-    let owner = identity::REPO
-        .split_once('/')
-        .map_or(identity::REPO, |(owner, _)| owner);
-    (owner, format!("https://github.com/{owner}"))
-}
-
 /// The header: "torrenter" as the wordmark, then "v1.2.3 · by danted4" small
 /// and dim, centred on it vertically, under one wash. "torrenter" goes back to
 /// the main page; the version opens its GitHub release and the owner their
 /// GitHub profile (the caller opens them). " · by " is not a link.
 fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> Option<TitleClick> {
-    let name = identity::REPO
-        .rsplit_once('/')
-        .map_or(identity::REPO, |(_, name)| name);
-    let (owner, profile) = owner_profile();
-    let release = release_url();
+    let name = identity::name();
+    let owner = identity::owner();
+    let profile = identity::owner_url();
+    let release = identity::release_url();
     let version = VERSION_TAG;
     let small = FontId::new(11.0, FontFamily::Monospace);
     let lay = |text: String, font: FontId| {
@@ -4524,19 +4507,6 @@ fn worker_loop(rx: Receiver<WorkerCmd>, tx: Sender<WorkerEvent>, ctx: egui::Cont
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn header_links_point_at_the_release_and_the_owner() {
-        // The exact release of this build, never /releases/latest.
-        let release = release_url();
-        assert!(release.starts_with("https://github.com/danted4/torrenter/releases/tag/v"));
-        assert!(release.ends_with(VERSION_TAG));
-        assert!(!release.contains("latest"));
-        assert_eq!(
-            owner_profile(),
-            ("danted4", "https://github.com/danted4".to_owned())
-        );
-    }
 
     #[test]
     fn themes_are_distinct() {

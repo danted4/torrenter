@@ -780,6 +780,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -800,6 +802,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
 fun uniffi_torrenter_checksum_func_debrid_services(
 ): Short
 fun uniffi_torrenter_checksum_func_inspect_torrent_file(
+): Short
+fun uniffi_torrenter_checksum_func_title_parts(
 ): Short
 fun uniffi_torrenter_checksum_method_engine_any_active(
 ): Short
@@ -980,6 +984,8 @@ fun uniffi_torrenter_fn_func_debrid_services(uniffi_out_err: UniffiRustCallStatu
 ): RustBuffer.ByValue
 fun uniffi_torrenter_fn_func_inspect_torrent_file(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_torrenter_fn_func_title_parts(uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun ffi_torrenter_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun ffi_torrenter_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1113,6 +1119,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_torrenter_checksum_func_inspect_torrent_file() != 47923.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_torrenter_checksum_func_title_parts() != 57565.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_torrenter_checksum_method_engine_any_active() != 33237.toShort()) {
@@ -2641,6 +2650,70 @@ public object FfiConverterTypeServiceView: FfiConverterRustBuffer<ServiceView> {
 
 
 /**
+ * The header title's parts, the same as the desktop's: the wordmark, then
+ * the version (a link to its release) and the owner (a link to their
+ * profile).
+ */
+data class TitleParts (
+    /**
+     * "torrenter"
+     */
+    var `name`: kotlin.String, 
+    /**
+     * "v3.10.4"
+     */
+    var `version`: kotlin.String, 
+    /**
+     * "danted4"
+     */
+    var `owner`: kotlin.String, 
+    /**
+     * This version's GitHub release (never `/releases/latest`).
+     */
+    var `releaseUrl`: kotlin.String, 
+    /**
+     * The owner's GitHub profile.
+     */
+    var `ownerUrl`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTitleParts: FfiConverterRustBuffer<TitleParts> {
+    override fun read(buf: ByteBuffer): TitleParts {
+        return TitleParts(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TitleParts) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`version`) +
+            FfiConverterString.allocationSize(value.`owner`) +
+            FfiConverterString.allocationSize(value.`releaseUrl`) +
+            FfiConverterString.allocationSize(value.`ownerUrl`)
+    )
+
+    override fun write(value: TitleParts, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`version`, buf)
+            FfiConverterString.write(value.`owner`, buf)
+            FfiConverterString.write(value.`releaseUrl`, buf)
+            FfiConverterString.write(value.`ownerUrl`, buf)
+    }
+}
+
+
+
+/**
  * What a `.torrent` is, read before asking whether to start it ("Open with"
  * files are confirmed first). Nothing is queued or saved.
  */
@@ -3053,6 +3126,15 @@ public object FfiConverterSequenceTypeServiceView: FfiConverterRustBuffer<List<S
     uniffiRustCallWithError(EngineException) { _status ->
     UniffiLib.INSTANCE.uniffi_torrenter_fn_func_inspect_torrent_file(
         FfiConverterByteArray.lower(`bytes`),_status)
+}
+    )
+    }
+    
+ fun `titleParts`(): TitleParts {
+            return FfiConverterTypeTitleParts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_torrenter_fn_func_title_parts(
+        _status)
 }
     )
     }

@@ -297,3 +297,120 @@ struct BrandLink: View {
         }
     }
 }
+
+/// The header title, the same as the desktop's: the brand mark and
+/// "torrenter" (back to the main screen), then "v1.2.3 · by danted4" small and
+/// dim. The version opens its GitHub release and the owner their profile; both
+/// light up with an outline while pressed and keep a 44 pt tap height. The
+/// small line sits beside the wordmark, centred on it, and drops under it when
+/// the row is too narrow.
+struct TitleLockup: View {
+    let parts: TitleParts
+    let colors: Palette
+    let onHome: () -> Void
+    let onLinkFailed: (String) -> Void
+
+    private static let markSize: CGFloat = 28
+    private static let markGap: CGFloat = 10
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 8) {
+                home
+                line
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                home
+                // Under the wordmark's text, not under the mark.
+                line.padding(.leading, Self.markSize + Self.markGap)
+            }
+        }
+    }
+
+    private var home: some View {
+        Button(action: onHome) {
+            HStack(spacing: Self.markGap) {
+                Image("Brand")
+                    .resizable()
+                    .frame(width: Self.markSize, height: Self.markSize)
+                Text(parts.name)
+                    .font(.system(size: 24, design: .monospaced))
+                    .foregroundColor(colors.fg)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("main screen")
+    }
+
+    private var line: some View {
+        HStack(spacing: 0) {
+            TitleLink(
+                text: parts.version,
+                name: "the release page",
+                url: URL(string: parts.releaseUrl),
+                colors: colors,
+                onFailed: onLinkFailed
+            )
+            Text(" · by ")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(colors.dim)
+                .fixedSize()
+            TitleLink(
+                text: parts.owner,
+                name: "the profile",
+                url: URL(string: parts.ownerUrl),
+                colors: colors,
+                onFailed: onLinkFailed
+            )
+        }
+    }
+}
+
+/// One link in the title's small line: small text, a 44 pt tap height.
+private struct TitleLink: View {
+    let text: String
+    let name: String
+    let url: URL?
+    let colors: Palette
+    let onFailed: (String) -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button {
+            guard let url else {
+                onFailed(name)
+                return
+            }
+            openURL(url) { accepted in
+                if !accepted { onFailed(name) }
+            }
+        } label: { EmptyView() }
+            .buttonStyle(Style(text: text, colors: colors))
+            .accessibilityLabel("open \(name), \(text)")
+            .accessibilityAddTraits(.isLink)
+    }
+
+    private struct Style: ButtonStyle {
+        let text: String
+        let colors: Palette
+
+        func makeBody(configuration: Configuration) -> some View {
+            Text(text)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(configuration.isPressed ? colors.fg : colors.dim)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 2)
+                .padding(.vertical, 1)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .stroke(configuration.isPressed ? colors.fg : .clear, lineWidth: 1)
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+}
