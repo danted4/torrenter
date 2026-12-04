@@ -1063,27 +1063,29 @@ impl eframe::App for GuiApp {
                         .max_rect(controls)
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
                     |ui| {
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(380.0, CONTROLS_H),
-                            egui::Layout::left_to_right(egui::Align::Max),
-                            |ui| {
-                                // The title doubles as "home": back to the
-                                // main page from settings.
-                                let title = glass_pair(
-                                    ui,
-                                    identity::REPO,
-                                    18.0,
-                                    palette.fg,
-                                    VERSION_TAG,
-                                    10.0,
-                                    palette.dim,
-                                );
-                                if click_cursor(title).on_hover_text("main page").clicked() {
-                                    self.settings_open = false;
-                                    self.files_open = None;
-                                }
-                            },
+                        // The wordmark (24 pt plus the glass pad) is taller
+                        // than the row: give it a slot centred on the row so
+                        // it lines up with the cog instead of hanging below.
+                        // A detached child, so the taller slot does not push
+                        // the URL row down.
+                        let title_slot =
+                            egui::Rect::from_min_size(controls.min, egui::vec2(380.0, CONTROLS_H))
+                                .expand2(egui::vec2(0.0, 8.0));
+                        let mut title_ui = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(title_slot)
+                                .layout(egui::Layout::left_to_right(egui::Align::Center)),
                         );
+                        match title_lockup(&mut title_ui, palette) {
+                            // "torrenter" doubles as "home": back to the
+                            // main page from settings or a job's files.
+                            Some(TitleClick::Home) => {
+                                self.settings_open = false;
+                                self.files_open = None;
+                            }
+                            Some(TitleClick::Open(name, url)) => self.open_link(name, &url),
+                            None => {}
+                        }
                         let right_w = 200.0_f32;
                         let right = egui::Rect::from_min_size(
                             egui::pos2(controls.right() - right_w, controls.top()),
@@ -2773,12 +2775,17 @@ impl GuiApp {
                 Sense::hover(),
             );
         });
-        // Detached: xdg-open can live as long as the browser it starts, and
-        // waiting on it would freeze the window.
         if let Some((name, url)) = open {
-            if open::that_detached(url).is_err() {
-                self.toast_fail(format!("could not open {name}"));
-            }
+            self.open_link(name, url);
+        }
+    }
+
+    /// Opens a link from the header or the footer in the browser.
+    /// Detached: xdg-open can live as long as the browser it starts, and
+    /// waiting on it would freeze the window.
+    fn open_link(&mut self, name: &str, url: &str) {
+        if open::that_detached(url).is_err() {
+            self.toast_fail(format!("could not open {name}"));
         }
     }
 
@@ -3971,51 +3978,117 @@ fn layout_glass_text(
     response
 }
 
-fn glass_pair(
-    ui: &mut egui::Ui,
-    left: impl Into<String>,
-    left_size: f32,
-    left_color: Color32,
-    right: impl Into<String>,
-    right_size: f32,
-    right_color: Color32,
-) -> egui::Response {
-    let painter = ui.painter();
-    let left_galley = painter.layout_no_wrap(
-        left.into(),
-        FontId::new(left_size, FontFamily::Monospace),
-        left_color,
-    );
-    let right_galley = painter.layout_no_wrap(
-        right.into(),
-        FontId::new(right_size, FontFamily::Monospace),
-        right_color,
-    );
-    let gap = 7.0_f32;
+/// The release page of the running version (not `/releases/latest`).
+fn release_url() -> String {
+    format!(
+        "https://github.com/{}/releases/tag/{VERSION_TAG}",
+        identity::REPO
+    )
+}
+
+/// What a click on the header title asks for.
+enum TitleClick {
+    /// "torrenter": back to the main page.
+    Home,
+    /// A link: its name (for a failure toast) and URL.
+    Open(&'static str, String),
+}
+
+/// The owner's name and GitHub profile.
+fn owner_profile() -> (&'static str, String) {
+    let owner = identity::REPO
+        .split_once('/')
+        .map_or(identity::REPO, |(owner, _)| owner);
+    (owner, format!("https://github.com/{owner}"))
+}
+
+/// The header: "torrenter" as the wordmark, then "v1.2.3 · by danted4" small
+/// and dim, centred on it vertically, under one wash. "torrenter" goes back to
+/// the main page; the version opens its GitHub release and the owner their
+/// GitHub profile (the caller opens them). " · by " is not a link.
+fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> Option<TitleClick> {
+    let name = identity::REPO
+        .rsplit_once('/')
+        .map_or(identity::REPO, |(_, name)| name);
+    let (owner, profile) = owner_profile();
+    let release = release_url();
+    let version = VERSION_TAG;
+    let small = FontId::new(11.0, FontFamily::Monospace);
+    let lay = |text: String, font: FontId| {
+        ui.painter()
+            .layout_no_wrap(text, font, Color32::PLACEHOLDER)
+    };
+    let word = lay(name.to_owned(), FontId::new(24.0, FontFamily::Monospace));
+    let ver = lay(version.to_owned(), small.clone());
+    let by = lay(" · by ".to_owned(), small.clone());
+    let own = lay(owner.to_owned(), small);
+    let gap = 8.0_f32;
     let pad = if cfg!(target_os = "macos") {
         egui::vec2(8.0, 4.0)
     } else {
         egui::vec2(0.0, 0.0)
     };
-    let inner_h = left_galley.size().y.max(right_galley.size().y);
-    let inner_w = left_galley.size().x + gap + right_galley.size().x;
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(inner_w, inner_h) + pad, Sense::click());
-    let bottom = rect.bottom() - pad.y * 0.5;
-    let left_pos = egui::pos2(rect.left() + pad.x * 0.5, bottom - left_galley.size().y);
-    let title_mid = left_pos.y + left_galley.size().y * 0.5;
-    let right_pos = egui::pos2(
-        left_pos.x + left_galley.size().x + gap,
-        title_mid - right_galley.size().y * 0.5,
+    let line_w = ver.size().x + by.size().x + own.size().x;
+    let line_h = ver.size().y;
+    let inner = egui::vec2(word.size().x + gap + line_w, word.size().y.max(line_h));
+    let (rect, _) = ui.allocate_exact_size(inner + pad, Sense::hover());
+    let inner_rect = egui::Rect::from_min_size(rect.min + pad * 0.5, inner);
+    let mid = inner_rect.center().y;
+    let word_rect = egui::Rect::from_min_size(
+        egui::pos2(inner_rect.left(), mid - word.size().y * 0.5),
+        word.size(),
     );
-    let smear = egui::Rect::from_min_max(
-        egui::pos2(left_pos.x, bottom - inner_h),
-        egui::pos2(right_pos.x + right_galley.size().x, bottom),
-    );
-    paint_brush_stroke(ui.painter(), smear);
-    ui.painter().galley(left_pos, left_galley, left_color);
-    ui.painter().galley(right_pos, right_galley, right_color);
-    response
+    let line_top = mid - line_h * 0.5;
+    let ver_rect =
+        egui::Rect::from_min_size(egui::pos2(word_rect.right() + gap, line_top), ver.size());
+    let by_pos = egui::pos2(ver_rect.right(), line_top);
+    let own_rect =
+        egui::Rect::from_min_size(egui::pos2(by_pos.x + by.size().x, line_top), own.size());
+
+    let id = ui.id().with("title");
+    let home = click_cursor(ui.interact(word_rect, id.with("home"), Sense::click()))
+        .on_hover_text("main page");
+    home.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "main page"));
+    let link = |ui: &mut egui::Ui, rect: egui::Rect, key: &str, label: &str, url: &str| {
+        // A little taller than the text so the small line is easy to hit.
+        let hit = rect.expand2(egui::vec2(0.0, 3.0));
+        let response =
+            click_cursor(ui.interact(hit, id.with(key), Sense::click())).on_hover_text(url);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
+        (
+            response.clicked(),
+            response.hovered() || response.has_focus(),
+        )
+    };
+    let (ver_clicked, ver_lit) = link(ui, ver_rect, "release", version, &release);
+    let (own_clicked, own_lit) = link(ui, own_rect, "profile", owner, &profile);
+    let tone = |lit: bool| if lit { palette.fg } else { palette.dim };
+
+    let painter = ui.painter();
+    paint_brush_stroke(painter, inner_rect);
+    // The links light up on focus; the wordmark is fg already, so it gets a
+    // ring instead.
+    if home.has_focus() {
+        painter.rect_stroke(
+            word_rect.expand(2.0),
+            4.0,
+            Stroke::new(1.0_f32, palette.fg),
+            egui::StrokeKind::Outside,
+        );
+    }
+    painter.galley(word_rect.min, word, palette.fg);
+    painter.galley(ver_rect.min, ver, tone(ver_lit));
+    painter.galley(by_pos, by, palette.dim);
+    painter.galley(own_rect.min, own, tone(own_lit));
+    if home.clicked() {
+        Some(TitleClick::Home)
+    } else if ver_clicked {
+        Some(TitleClick::Open("the release page", release))
+    } else if own_clicked {
+        Some(TitleClick::Open("the profile", profile))
+    } else {
+        None
+    }
 }
 
 /// Above the job list while a full disk holds the queue: waiting jobs start
@@ -4451,6 +4524,19 @@ fn worker_loop(rx: Receiver<WorkerCmd>, tx: Sender<WorkerEvent>, ctx: egui::Cont
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_links_point_at_the_release_and_the_owner() {
+        // The exact release of this build, never /releases/latest.
+        let release = release_url();
+        assert!(release.starts_with("https://github.com/danted4/torrenter/releases/tag/v"));
+        assert!(release.ends_with(VERSION_TAG));
+        assert!(!release.contains("latest"));
+        assert_eq!(
+            owner_profile(),
+            ("danted4", "https://github.com/danted4".to_owned())
+        );
+    }
 
     #[test]
     fn themes_are_distinct() {
