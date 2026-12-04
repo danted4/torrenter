@@ -1771,6 +1771,135 @@ public func FfiConverterTypeServiceView_lower(_ value: ServiceView) -> RustBuffe
 
 
 /**
+ * The header title's parts, the same as the desktop's: the wordmark, then
+ * the version (a link to its release) and the owner (a link to their
+ * profile).
+ */
+public struct TitleParts {
+    /**
+     * "torrenter"
+     */
+    public var name: String
+    /**
+     * "v3.10.4"
+     */
+    public var version: String
+    /**
+     * "danted4"
+     */
+    public var owner: String
+    /**
+     * This version's GitHub release (never `/releases/latest`).
+     */
+    public var releaseUrl: String
+    /**
+     * The owner's GitHub profile.
+     */
+    public var ownerUrl: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "torrenter"
+         */name: String, 
+        /**
+         * "v3.10.4"
+         */version: String, 
+        /**
+         * "danted4"
+         */owner: String, 
+        /**
+         * This version's GitHub release (never `/releases/latest`).
+         */releaseUrl: String, 
+        /**
+         * The owner's GitHub profile.
+         */ownerUrl: String) {
+        self.name = name
+        self.version = version
+        self.owner = owner
+        self.releaseUrl = releaseUrl
+        self.ownerUrl = ownerUrl
+    }
+}
+
+#if compiler(>=6)
+extension TitleParts: Sendable {}
+#endif
+
+
+extension TitleParts: Equatable, Hashable {
+    public static func ==(lhs: TitleParts, rhs: TitleParts) -> Bool {
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.version != rhs.version {
+            return false
+        }
+        if lhs.owner != rhs.owner {
+            return false
+        }
+        if lhs.releaseUrl != rhs.releaseUrl {
+            return false
+        }
+        if lhs.ownerUrl != rhs.ownerUrl {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(version)
+        hasher.combine(owner)
+        hasher.combine(releaseUrl)
+        hasher.combine(ownerUrl)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTitleParts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TitleParts {
+        return
+            try TitleParts(
+                name: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                owner: FfiConverterString.read(from: &buf), 
+                releaseUrl: FfiConverterString.read(from: &buf), 
+                ownerUrl: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TitleParts, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.owner, into: &buf)
+        FfiConverterString.write(value.releaseUrl, into: &buf)
+        FfiConverterString.write(value.ownerUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTitleParts_lift(_ buf: RustBuffer) throws -> TitleParts {
+    return try FfiConverterTypeTitleParts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTitleParts_lower(_ value: TitleParts) -> RustBuffer {
+    return FfiConverterTypeTitleParts.lower(value)
+}
+
+
+/**
  * What a `.torrent` is, read before asking whether to start it ("Open with"
  * files are confirmed first). Nothing is queued or saved.
  */
@@ -2239,6 +2368,12 @@ public func inspectTorrentFile(bytes: Data)throws  -> TorrentFileView  {
     )
 })
 }
+public func titleParts() -> TitleParts  {
+    return try!  FfiConverterTypeTitleParts_lift(try! rustCall() {
+    uniffi_torrenter_fn_func_title_parts($0
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -2262,6 +2397,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_func_inspect_torrent_file() != 47923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_torrenter_checksum_func_title_parts() != 57565) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_method_engine_any_active() != 33237) {

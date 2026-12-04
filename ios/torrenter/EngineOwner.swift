@@ -17,7 +17,8 @@ final class EngineOwner: ObservableObject {
     @Published var filesOpen: UInt64?
     let fileList = FileList()
     @Published var notice: String?
-    @Published private(set) var bannerText: String = ""
+    /// The header title: "torrenter", the version and the owner, with links.
+    let title = titleParts()
     @Published var keepAliveOn: Bool = Prefs.keepAlive() {
         didSet {
             Prefs.saveKeepAlive(keepAliveOn)
@@ -85,7 +86,6 @@ final class EngineOwner: ObservableObject {
         if engine != nil {
             return
         }
-        bannerText = banner()
         let dest = Paths.publicDest()
         try? FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
         let created = Engine.open(

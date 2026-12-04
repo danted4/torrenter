@@ -14,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +32,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,7 +60,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +71,9 @@ import uniffi.torrenter.Engine
 import uniffi.torrenter.JobFilesView
 import uniffi.torrenter.JobView
 import uniffi.torrenter.Kind
-import uniffi.torrenter.banner
 import uniffi.torrenter.debridServices
 import uniffi.torrenter.inspectTorrentFile
+import uniffi.torrenter.titleParts
 
 class MainActivity : ComponentActivity() {
     private val notify =
@@ -127,6 +127,7 @@ private fun AppScreen(
     val prefs = activity.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
     var allowed by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val title = remember { titleParts() }
     var batteryWarned by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var magnet by remember { mutableStateOf(true) }
@@ -352,28 +353,17 @@ private fun AppScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // The title doubles as "home": back to the main screen.
-            Row(
-                modifier =
-                    Modifier.weight(1f).clickable {
-                        settingsOpen = false
-                        filesOpen = null
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_brand),
-                    contentDescription = "torrenter",
-                    modifier = Modifier.size(28.dp),
-                )
-                Text(
-                    banner(),
-                    color = palette.fg,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            // "torrenter" doubles as "home": back to the main screen.
+            TitleLockup(
+                parts = title,
+                palette = palette,
+                onHome = {
+                    settingsOpen = false
+                    filesOpen = null
+                },
+                onLinkFailed = { notice = "could not open $it" },
+                modifier = Modifier.weight(1f),
+            )
             // A back arrow while settings fill the screen.
             // The header never changes: the cog only opens settings; inner
             // pages go back from their own page bar.
@@ -385,6 +375,8 @@ private fun AppScreen(
                 },
             )
         }
+        // Above the all-files prompt too: the header links can fail there.
+        notice?.let { Text(it, color = palette.fail, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
         if (!allowed) {
             Text("All files access is required so downloads go to Download/torrenter.", color = palette.dim)
             Button(onClick = { requestAllFiles(activity) }, colors = buttons, shape = RoundedCornerShape(2.dp)) {
@@ -397,7 +389,6 @@ private fun AppScreen(
             ) { Text("I granted it", fontFamily = FontFamily.Monospace) }
             return@Column
         }
-        notice?.let { Text(it, color = palette.fail, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
         if (settingsOpen) {
             PageBar(
                 name = "settings",
@@ -460,7 +451,15 @@ private fun AppScreen(
             )
             return@Column
         }
-        ModeSwitch(magnet = magnet, palette = palette, onToggle = { magnet = !magnet })
+        // The links sit where the settings page bar has them.
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = PAGE_ROW),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ModeSwitch(magnet = magnet, palette = palette, onToggle = { magnet = !magnet })
+            Spacer(Modifier.weight(1f))
+            BrandLinkPair(palette, onFailed = { notice = "could not open $it" })
+        }
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },

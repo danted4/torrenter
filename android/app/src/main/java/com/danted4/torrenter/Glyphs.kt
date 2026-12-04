@@ -1,6 +1,7 @@
 package com.danted4.torrenter
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,11 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,12 +28,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uniffi.torrenter.TitleParts
 
 @Composable
 fun ModeSwitch(
@@ -228,10 +237,12 @@ private fun SwapArrows(color: Color) {
     Canvas(Modifier.size(22.dp, 16.dp)) {
         val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
         val c = Offset(size.width / 2f, size.height / 2f)
-        val w = 7f
-        val head = 3.2f
-        val topY = c.y - 3.6f
-        val botY = c.y + 3.6f
+        // In dp, not pixels: raw pixel sizes drew the arrows a third of
+        // their size (squashed) on a ~3x screen.
+        val w = 7.dp.toPx()
+        val head = 3.2.dp.toPx()
+        val topY = c.y - 3.6.dp.toPx()
+        val botY = c.y + 3.6.dp.toPx()
         val left = c.x - w
         val right = c.x + w
         drawLine(color, Offset(left, topY), Offset(right, topY), stroke.width, StrokeCap.Round)
@@ -262,7 +273,13 @@ fun PageBar(
     onLinkFailed: (String) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // As tall as the MAGNET ⇄ HTTP row it replaces, so the bar sits at the
+        // same height and the links do not move between screens.
+        Row(
+            modifier = Modifier.heightIn(min = PAGE_ROW),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
                 modifier = Modifier.clickable(onClick = onBack).padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -281,14 +298,29 @@ fun PageBar(
                 modifier = Modifier.weight(1f),
             )
             note?.let { Text(it, color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-            if (links) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BrandLink(Links.GITHUB_MARK, "GitHub", Links.GITHUB, palette, onLinkFailed)
-                    BrandLink(Links.DISCORD_MARK, "Discord", Links.DISCORD, palette, onLinkFailed)
-                }
-            }
+            if (links) BrandLinkPair(palette, onLinkFailed)
         }
         androidx.compose.material3.HorizontalDivider(color = mix(palette.rowAlt, palette.dim, 0.35f))
+    }
+}
+
+/** The row under the header on every screen: the links' 48 dp touch height. */
+val PAGE_ROW = 48.dp
+
+/**
+ * GitHub and Discord side by side: the right end of the main screen's
+ * MAGNET ⇄ HTTP row and of the settings page bar, at the same height.
+ */
+@Composable
+fun BrandLinkPair(
+    palette: Palette,
+    onFailed: (String) -> Unit,
+) {
+    // About 12 dp between the marks: their touch boxes are full height but
+    // only as wide as the outline, so the pair stays tight.
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        BrandLink(Links.GITHUB_MARK, "GitHub", Links.GITHUB, palette, onFailed)
+        BrandLink(Links.DISCORD_MARK, "Discord", Links.DISCORD, palette, onFailed)
     }
 }
 
@@ -387,16 +419,21 @@ object Links {
     /** The danted4 server's permanent invite to #welcome (no expiry). */
     const val DISCORD = "https://discord.gg/m2DGuDDx3b"
 
+    // Simple Icons paths (CC0), 24-unit view box, with every number and arc
+    // flag spelled out: Android's PathParser misreads packed arc flags
+    // ("0 00-.07") and iOS clipped them. Same text as the iOS SVGs.
+
     /** Simple Icons `github` (CC0), 24-unit view box. */
-    const val GITHUB_MARK = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+    const val GITHUB_MARK = "M 12 0.297 c -6.63 0 -12 5.373 -12 12 c 0 5.303 3.438 9.8 8.205 11.385 c 0.6 0.113 0.82 -0.258 0.82 -0.577 c 0 -0.285 -0.01 -1.04 -0.015 -2.04 c -3.338 0.724 -4.042 -1.61 -4.042 -1.61 C 4.422 18.07 3.633 17.7 3.633 17.7 c -1.087 -0.744 0.084 -0.729 0.084 -0.729 c 1.205 0.084 1.838 1.236 1.838 1.236 c 1.07 1.835 2.809 1.305 3.495 0.998 c 0.108 -0.776 0.417 -1.305 0.76 -1.605 c -2.665 -0.3 -5.466 -1.332 -5.466 -5.93 c 0 -1.31 0.465 -2.38 1.235 -3.22 c -0.135 -0.303 -0.54 -1.523 0.105 -3.176 c 0 0 1.005 -0.322 3.3 1.23 c 0.96 -0.267 1.98 -0.399 3 -0.405 c 1.02 0.006 2.04 0.138 3 0.405 c 2.28 -1.552 3.285 -1.23 3.285 -1.23 c 0.645 1.653 0.24 2.873 0.12 3.176 c 0.765 0.84 1.23 1.91 1.23 3.22 c 0 4.61 -2.805 5.625 -5.475 5.92 c 0.42 0.36 0.81 1.096 0.81 2.22 c 0 1.606 -0.015 2.896 -0.015 3.286 c 0 0.315 0.21 0.69 0.825 0.57 C 20.565 22.092 24 17.592 24 12.297 c 0 -6.627 -5.373 -12 -12 -12"
 
     /** Simple Icons `discord` (CC0), 24-unit view box. */
-    const val DISCORD_MARK = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"
+    const val DISCORD_MARK = "M 20.317 4.3698 a 19.7913 19.7913 0 0 0 -4.8851 -1.5152 a 0.0741 0.0741 0 0 0 -0.0785 0.0371 c -0.211 0.3753 -0.4447 0.8648 -0.6083 1.2495 c -1.8447 -0.2762 -3.68 -0.2762 -5.4868 0 c -0.1636 -0.3933 -0.4058 -0.8742 -0.6177 -1.2495 a 0.077 0.077 0 0 0 -0.0785 -0.037 a 19.7363 19.7363 0 0 0 -4.8852 1.515 a 0.0699 0.0699 0 0 0 -0.0321 0.0277 C 0.5334 9.0458 -0.319 13.5799 0.0992 18.0578 a 0.0824 0.0824 0 0 0 0.0312 0.0561 c 2.0528 1.5076 4.0413 2.4228 5.9929 3.0294 a 0.0777 0.0777 0 0 0 0.0842 -0.0276 c 0.4616 -0.6304 0.8731 -1.2952 1.226 -1.9942 a 0.076 0.076 0 0 0 -0.0416 -0.1057 c -0.6528 -0.2476 -1.2743 -0.5495 -1.8722 -0.8923 a 0.077 0.077 0 0 1 -0.0076 -0.1277 c 0.1258 -0.0943 0.2517 -0.1923 0.3718 -0.2914 a 0.0743 0.0743 0 0 1 0.0776 -0.0105 c 3.9278 1.7933 8.18 1.7933 12.0614 0 a 0.0739 0.0739 0 0 1 0.0785 0.0095 c 0.1202 0.099 0.246 0.1981 0.3728 0.2924 a 0.077 0.077 0 0 1 -0.0066 0.1276 a 12.2986 12.2986 0 0 1 -1.873 0.8914 a 0.0766 0.0766 0 0 0 -0.0407 0.1067 c 0.3604 0.698 0.7719 1.3628 1.225 1.9932 a 0.076 0.076 0 0 0 0.0842 0.0286 c 1.961 -0.6067 3.9495 -1.5219 6.0023 -3.0294 a 0.077 0.077 0 0 0 0.0313 -0.0552 c 0.5004 -5.177 -0.8382 -9.6739 -3.5485 -13.6604 a 0.061 0.061 0 0 0 -0.0312 -0.0286 z M 8.02 15.3312 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 c 0 -1.3332 0.9555 -2.4189 2.157 -2.4189 c 1.2108 0 2.1757 1.0952 2.1568 2.419 c 0 1.3332 -0.9555 2.4189 -2.1569 2.4189 z m 7.9748 0 c -1.1825 0 -2.1569 -1.0857 -2.1569 -2.419 c 0 -1.3332 0.9554 -2.4189 2.1569 -2.4189 c 1.2108 0 2.1757 1.0952 2.1568 2.419 c 0 1.3332 -0.946 2.4189 -2.1568 2.4189 Z"
 }
 
 /**
- * A mark and its name that open [url]: dim, lit with an outline while
- * pressed. The touch area is at least 48 dp even though the outline is small.
+ * A mark that opens [url]: dim, lit with an outline while pressed. The mark
+ * alone keeps the row lean; [name] is what TalkBack reads. The touch area is
+ * at least 48 dp even though the outline is small.
  */
 @Composable
 fun BrandLink(
@@ -415,29 +452,137 @@ fun BrandLink(
     Box(
         modifier =
             Modifier
-                .minimumInteractiveComponentSize()
+                // Full touch height; the width stays the outline's so the
+                // marks sit close (Compose still widens the touch area where
+                // nothing else is hit).
+                .heightIn(min = PAGE_ROW)
+                .semantics { contentDescription = name }
                 .clickable(
                     interactionSource = source,
                     indication = null,
-                    onClickLabel = "open $name",
+                    onClickLabel = "open $name in the browser",
                     role = Role.Button,
                 ) {
                     if (runCatching { uri.openUri(url) }.isFailure) onFailed(name)
                 },
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Canvas(
             modifier =
                 Modifier
                     .border(1.dp, if (pressed) palette.fg else Color.Transparent, shape)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .padding(5.dp)
+                    .size(18.dp),
         ) {
-            Canvas(modifier = Modifier.size(14.dp)) {
-                scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color) }
-            }
-            Text(name, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color) }
         }
     }
+}
+
+/**
+ * The header title, the same as the desktop's: the brand mark and
+ * "torrenter" (back to the main screen), then "v1.2.3 · by danted4" small and
+ * dim. The version opens its GitHub release and the owner their profile; both
+ * light up with an outline while pressed. The small line sits beside the
+ * wordmark, centred on it, and drops under it when the row is too narrow.
+ */
+@Composable
+fun TitleLockup(
+    parts: TitleParts,
+    palette: Palette,
+    onHome: () -> Unit,
+    onLinkFailed: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Row(
+                modifier = Modifier.clickable(onClickLabel = "main screen", role = Role.Button, onClick = onHome),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MARK_GAP),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_brand),
+                    contentDescription = null,
+                    modifier = Modifier.size(MARK_SIZE),
+                )
+                // 20 sp (the desktop's is 24) so the whole title fits on one
+                // line from 360 dp up; larger font scales stack it.
+                Text(parts.name, color = palette.fg, fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TitleLink(parts.version, "the release page", parts.releaseUrl, palette, onLinkFailed)
+                Text(" · by ", color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                TitleLink(parts.owner, "the profile", parts.ownerUrl, palette, onLinkFailed)
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val word = measurables[0].measure(loose)
+        val gap = 8.dp.roundToPx()
+        val indent = (MARK_SIZE + MARK_GAP).roundToPx()
+        // Decide from the line's natural width, then measure it once with the
+        // room it really has (beside the wordmark, or after the indent).
+        val natural = measurables[1].maxIntrinsicWidth(Constraints.Infinity)
+        val oneLine = word.width + gap + natural <= constraints.maxWidth
+        val room = constraints.maxWidth - if (oneLine) word.width + gap else indent
+        val line = measurables[1].measure(loose.copy(maxWidth = room.coerceAtLeast(0)))
+        if (oneLine) {
+            val height = maxOf(word.height, line.height)
+            layout(constraints.constrainWidth(word.width + gap + line.width), constraints.constrainHeight(height)) {
+                word.place(0, (height - word.height) / 2)
+                line.place(word.width + gap, (height - line.height) / 2)
+            }
+        } else {
+            // Under the wordmark's text, not under the mark.
+            val width = maxOf(word.width, indent + line.width)
+            layout(constraints.constrainWidth(width), constraints.constrainHeight(word.height + line.height)) {
+                word.place(0, 0)
+                line.place(indent, word.height)
+            }
+        }
+    }
+}
+
+private val MARK_SIZE = 28.dp
+private val MARK_GAP = 10.dp
+
+/**
+ * One link in the title's small line. The text stays small; Compose widens a
+ * small clickable's touch area towards 48 dp without layout space, except
+ * where a neighbour is hit directly: above it that is the wordmark (home),
+ * so the extra reach is mostly below and to the sides.
+ */
+@Composable
+private fun TitleLink(
+    text: String,
+    name: String,
+    url: String,
+    palette: Palette,
+    onFailed: (String) -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Text(
+        text,
+        color = if (pressed) palette.fg else palette.dim,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier =
+            Modifier
+                .border(1.dp, if (pressed) palette.fg else Color.Transparent, RoundedCornerShape(3.dp))
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    onClickLabel = "open $name in the browser",
+                    role = Role.Button,
+                ) {
+                    if (runCatching { uri.openUri(url) }.isFailure) onFailed(name)
+                }
+                .padding(horizontal = 2.dp, vertical = 1.dp),
+    )
 }

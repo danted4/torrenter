@@ -12,6 +12,34 @@ pub fn banner() -> String {
     identity::banner()
 }
 
+/// The header title's parts, the same as the desktop's: the wordmark, then
+/// the version (a link to its release) and the owner (a link to their
+/// profile).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TitleParts {
+    /// "torrenter"
+    pub name: String,
+    /// "v3.10.4"
+    pub version: String,
+    /// "danted4"
+    pub owner: String,
+    /// This version's GitHub release (never `/releases/latest`).
+    pub release_url: String,
+    /// The owner's GitHub profile.
+    pub owner_url: String,
+}
+
+#[uniffi::export]
+pub fn title_parts() -> TitleParts {
+    TitleParts {
+        name: identity::name().to_owned(),
+        version: identity::VERSION_TAG.to_owned(),
+        owner: identity::owner().to_owned(),
+        release_url: identity::release_url(),
+        owner_url: identity::owner_url(),
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Error)]
 pub enum EngineError {
     Failed { msg: String },
@@ -596,5 +624,15 @@ mod tests {
     fn banner_matches_identity() {
         assert_eq!(banner(), identity::banner());
         assert!(banner().starts_with("danted4/torrenter v"));
+    }
+
+    #[test]
+    fn title_parts_match_identity() {
+        let parts = title_parts();
+        assert_eq!(parts.name, "torrenter");
+        assert_eq!(parts.version, identity::VERSION_TAG);
+        assert_eq!(parts.owner, "danted4");
+        assert_eq!(parts.release_url, identity::release_url());
+        assert_eq!(parts.owner_url, "https://github.com/danted4");
     }
 }

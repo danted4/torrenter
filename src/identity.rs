@@ -6,6 +6,26 @@ pub fn banner() -> String {
     format!("{REPO} {VERSION_TAG}")
 }
 
+/// The app's name, the wordmark in the header ("torrenter").
+pub fn name() -> &'static str {
+    REPO.rsplit_once('/').map_or(REPO, |(_, name)| name)
+}
+
+/// The owner's name ("danted4").
+pub fn owner() -> &'static str {
+    REPO.split_once('/').map_or(REPO, |(owner, _)| owner)
+}
+
+/// The owner's GitHub profile.
+pub fn owner_url() -> String {
+    format!("https://github.com/{}", owner())
+}
+
+/// The release page of the running version (never `/releases/latest`).
+pub fn release_url() -> String {
+    format!("https://github.com/{REPO}/releases/tag/{VERSION_TAG}")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppKind {
     Cli,
@@ -35,6 +55,18 @@ mod tests {
         let text = banner();
         assert!(text.starts_with("danted4/torrenter v"), "{text}");
         assert!(text.contains(VERSION), "{text}");
+    }
+
+    #[test]
+    fn header_links_point_at_the_release_and_the_owner() {
+        assert_eq!(name(), "torrenter");
+        assert_eq!(owner(), "danted4");
+        assert_eq!(owner_url(), "https://github.com/danted4");
+        // The exact release of this build, never /releases/latest.
+        let release = release_url();
+        assert!(release.starts_with("https://github.com/danted4/torrenter/releases/tag/v"));
+        assert!(release.ends_with(VERSION_TAG));
+        assert!(!release.contains("latest"));
     }
 
     #[test]
