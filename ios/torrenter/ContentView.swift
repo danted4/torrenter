@@ -110,7 +110,13 @@ struct ContentView: View {
     private var main: some View {
         VStack(alignment: .leading, spacing: 12) {
             noticeLine
-            modeSwitch(colors)
+            // The links sit where the settings page bar has them.
+            HStack(spacing: 8) {
+                modeSwitch(colors)
+                Spacer(minLength: 8)
+                BrandLinkPair(colors: colors, onFailed: { owner.notice = "could not open \($0)" })
+            }
+            .frame(minHeight: PageBar.rowHeight)
             urlField(colors)
             HStack(spacing: 12) {
                 if magnet {

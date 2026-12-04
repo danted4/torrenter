@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,7 +32,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -268,7 +271,13 @@ fun PageBar(
     onLinkFailed: (String) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // As tall as the MAGNET ⇄ HTTP row it replaces, so the bar sits at the
+        // same height and the links do not move between screens.
+        Row(
+            modifier = Modifier.heightIn(min = PAGE_ROW),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
                 modifier = Modifier.clickable(onClick = onBack).padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -287,14 +296,29 @@ fun PageBar(
                 modifier = Modifier.weight(1f),
             )
             note?.let { Text(it, color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-            if (links) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BrandLink(Links.GITHUB_MARK, "GitHub", Links.GITHUB, palette, onLinkFailed)
-                    BrandLink(Links.DISCORD_MARK, "Discord", Links.DISCORD, palette, onLinkFailed)
-                }
-            }
+            if (links) BrandLinkPair(palette, onLinkFailed)
         }
         androidx.compose.material3.HorizontalDivider(color = mix(palette.rowAlt, palette.dim, 0.35f))
+    }
+}
+
+/** The row under the header on every screen: the links' 48 dp touch height. */
+val PAGE_ROW = 48.dp
+
+/**
+ * GitHub and Discord side by side: the right end of the main screen's
+ * MAGNET ⇄ HTTP row and of the settings page bar, at the same height.
+ */
+@Composable
+fun BrandLinkPair(
+    palette: Palette,
+    onFailed: (String) -> Unit,
+) {
+    // About 12 dp between the marks: their touch boxes are full height but
+    // only as wide as the outline, so the pair stays tight.
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        BrandLink(Links.GITHUB_MARK, "GitHub", Links.GITHUB, palette, onFailed)
+        BrandLink(Links.DISCORD_MARK, "Discord", Links.DISCORD, palette, onFailed)
     }
 }
 
@@ -401,8 +425,9 @@ object Links {
 }
 
 /**
- * A mark and its name that open [url]: dim, lit with an outline while
- * pressed. The touch area is at least 48 dp even though the outline is small.
+ * A mark that opens [url]: dim, lit with an outline while pressed. The mark
+ * alone keeps the row lean; [name] is what TalkBack reads. The touch area is
+ * at least 48 dp even though the outline is small.
  */
 @Composable
 fun BrandLink(
@@ -421,29 +446,29 @@ fun BrandLink(
     Box(
         modifier =
             Modifier
-                .minimumInteractiveComponentSize()
+                // Full touch height; the width stays the outline's so the
+                // marks sit close (Compose still widens the touch area where
+                // nothing else is hit).
+                .heightIn(min = PAGE_ROW)
+                .semantics { contentDescription = name }
                 .clickable(
                     interactionSource = source,
                     indication = null,
-                    onClickLabel = "open $name",
+                    onClickLabel = "open $name in the browser",
                     role = Role.Button,
                 ) {
                     if (runCatching { uri.openUri(url) }.isFailure) onFailed(name)
                 },
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Canvas(
             modifier =
                 Modifier
                     .border(1.dp, if (pressed) palette.fg else Color.Transparent, shape)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .padding(5.dp)
+                    .size(18.dp),
         ) {
-            Canvas(modifier = Modifier.size(14.dp)) {
-                scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color) }
-            }
-            Text(name, color = color, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color) }
         }
     }
 }
@@ -476,20 +501,28 @@ fun TitleLockup(
                     contentDescription = null,
                     modifier = Modifier.size(MARK_SIZE),
                 )
-                Text(parts.name, color = palette.fg, fontFamily = FontFamily.Monospace, fontSize = 24.sp)
+                // 20 sp (the desktop's is 24) so the whole title fits on one
+                // line from 360 dp up; larger font scales stack it.
+                Text(parts.name, color = palette.fg, fontFamily = FontFamily.Monospace, fontSize = 20.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TitleLink(parts.version, "the release page", parts.releaseUrl, palette, onLinkFailed)
-                Text(" · by ", color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text(" · by ", color = palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, softWrap = false)
                 TitleLink(parts.owner, "the profile", parts.ownerUrl, palette, onLinkFailed)
             }
         },
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val word = measurables[0].measure(loose)
-        val line = measurables[1].measure(loose)
         val gap = 8.dp.roundToPx()
-        if (word.width + gap + line.width <= constraints.maxWidth) {
+        val indent = (MARK_SIZE + MARK_GAP).roundToPx()
+        // Decide from the line's natural width, then measure it once with the
+        // room it really has (beside the wordmark, or after the indent).
+        val natural = measurables[1].maxIntrinsicWidth(Constraints.Infinity)
+        val oneLine = word.width + gap + natural <= constraints.maxWidth
+        val room = constraints.maxWidth - if (oneLine) word.width + gap else indent
+        val line = measurables[1].measure(loose.copy(maxWidth = room.coerceAtLeast(0)))
+        if (oneLine) {
             val height = maxOf(word.height, line.height)
             layout(constraints.constrainWidth(word.width + gap + line.width), constraints.constrainHeight(height)) {
                 word.place(0, (height - word.height) / 2)
@@ -497,7 +530,6 @@ fun TitleLockup(
             }
         } else {
             // Under the wordmark's text, not under the mark.
-            val indent = (MARK_SIZE + MARK_GAP).roundToPx()
             val width = maxOf(word.width, indent + line.width)
             layout(constraints.constrainWidth(width), constraints.constrainHeight(word.height + line.height)) {
                 word.place(0, 0)
@@ -511,8 +543,10 @@ private val MARK_SIZE = 28.dp
 private val MARK_GAP = 10.dp
 
 /**
- * One link in the title's small line. The text stays small; Compose widens
- * the touch area of a small clickable to 48 dp on its own.
+ * One link in the title's small line. The text stays small; Compose widens a
+ * small clickable's touch area towards 48 dp without layout space, except
+ * where a neighbour is hit directly: above it that is the wordmark (home),
+ * so the extra reach is mostly below and to the sides.
  */
 @Composable
 private fun TitleLink(
@@ -530,13 +564,15 @@ private fun TitleLink(
         color = if (pressed) palette.fg else palette.dim,
         fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
+        maxLines = 1,
+        softWrap = false,
         modifier =
             Modifier
                 .border(1.dp, if (pressed) palette.fg else Color.Transparent, RoundedCornerShape(3.dp))
                 .clickable(
                     interactionSource = source,
                     indication = null,
-                    onClickLabel = "open $name",
+                    onClickLabel = "open $name in the browser",
                     role = Role.Button,
                 ) {
                     if (runCatching { uri.openUri(url) }.isFailure) onFailed(name)
