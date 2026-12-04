@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Sense, Stroke, T
 
 use crate::credentials::{self, AccountInfo, KeySource};
 use crate::debrid::{check_account, Secret, Service};
-use crate::identity::{self, AppKind};
+use crate::identity::{self, AppKind, VERSION_TAG};
 use crate::jobs::{self, JobKind};
 use crate::paths;
 use crate::progress::{format_eta, format_size, format_speed, JobSnapshot};
@@ -1066,22 +1066,26 @@ impl eframe::App for GuiApp {
                         // The wordmark (24 pt plus the glass pad) is taller
                         // than the row: give it a slot centred on the row so
                         // it lines up with the cog instead of hanging below.
+                        // A detached child, so the taller slot does not push
+                        // the URL row down.
                         let title_slot =
                             egui::Rect::from_min_size(controls.min, egui::vec2(380.0, CONTROLS_H))
                                 .expand2(egui::vec2(0.0, 8.0));
-                        ui.allocate_new_ui(
+                        let mut title_ui = ui.new_child(
                             egui::UiBuilder::new()
                                 .max_rect(title_slot)
                                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                            |ui| {
-                                // "torrenter" doubles as "home": back to the
-                                // main page from settings or a job's files.
-                                if title_lockup(ui, palette) {
-                                    self.settings_open = false;
-                                    self.files_open = None;
-                                }
-                            },
                         );
+                        match title_lockup(&mut title_ui, palette) {
+                            // "torrenter" doubles as "home": back to the
+                            // main page from settings or a job's files.
+                            Some(TitleClick::Home) => {
+                                self.settings_open = false;
+                                self.files_open = None;
+                            }
+                            Some(TitleClick::Open(name, url)) => self.open_link(name, &url),
+                            None => {}
+                        }
                         let right_w = 200.0_f32;
                         let right = egui::Rect::from_min_size(
                             egui::pos2(controls.right() - right_w, controls.top()),
@@ -2771,12 +2775,17 @@ impl GuiApp {
                 Sense::hover(),
             );
         });
-        // Detached: xdg-open can live as long as the browser it starts, and
-        // waiting on it would freeze the window.
         if let Some((name, url)) = open {
-            if open::that_detached(url).is_err() {
-                self.toast_fail(format!("could not open {name}"));
-            }
+            self.open_link(name, url);
+        }
+    }
+
+    /// Opens a link from the header or the footer in the browser.
+    /// Detached: xdg-open can live as long as the browser it starts, and
+    /// waiting on it would freeze the window.
+    fn open_link(&mut self, name: &str, url: &str) {
+        if open::that_detached(url).is_err() {
+            self.toast_fail(format!("could not open {name}"));
         }
     }
 
@@ -3972,10 +3981,17 @@ fn layout_glass_text(
 /// The release page of the running version (not `/releases/latest`).
 fn release_url() -> String {
     format!(
-        "https://github.com/{}/releases/tag/v{}",
-        identity::REPO,
-        identity::VERSION
+        "https://github.com/{}/releases/tag/{VERSION_TAG}",
+        identity::REPO
     )
+}
+
+/// What a click on the header title asks for.
+enum TitleClick {
+    /// "torrenter": back to the main page.
+    Home,
+    /// A link: its name (for a failure toast) and URL.
+    Open(&'static str, String),
 }
 
 /// The owner's name and GitHub profile.
@@ -3988,22 +4004,22 @@ fn owner_profile() -> (&'static str, String) {
 
 /// The header: "torrenter" as the wordmark, then "v1.2.3 · by danted4" small
 /// and dim, centred on it vertically, under one wash. "torrenter" goes back to
-/// the main page (true when clicked); the version opens its GitHub release and
-/// the owner their GitHub profile. " · by " is not a link.
-fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> bool {
+/// the main page; the version opens its GitHub release and the owner their
+/// GitHub profile (the caller opens them). " · by " is not a link.
+fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> Option<TitleClick> {
     let name = identity::REPO
         .rsplit_once('/')
         .map_or(identity::REPO, |(_, name)| name);
     let (owner, profile) = owner_profile();
     let release = release_url();
-    let version = format!("v{}", identity::VERSION);
+    let version = VERSION_TAG;
     let small = FontId::new(11.0, FontFamily::Monospace);
     let lay = |text: String, font: FontId| {
         ui.painter()
             .layout_no_wrap(text, font, Color32::PLACEHOLDER)
     };
     let word = lay(name.to_owned(), FontId::new(24.0, FontFamily::Monospace));
-    let ver = lay(version.clone(), small.clone());
+    let ver = lay(version.to_owned(), small.clone());
     let by = lay(" · by ".to_owned(), small.clone());
     let own = lay(owner.to_owned(), small);
     let gap = 8.0_f32;
@@ -4039,13 +4055,13 @@ fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> bool {
         let response =
             click_cursor(ui.interact(hit, id.with(key), Sense::click())).on_hover_text(url);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
-        if response.clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-        }
-        response.hovered() || response.has_focus()
+        (
+            response.clicked(),
+            response.hovered() || response.has_focus(),
+        )
     };
-    let ver_lit = link(ui, ver_rect, "release", &version, &release);
-    let own_lit = link(ui, own_rect, "profile", owner, &profile);
+    let (ver_clicked, ver_lit) = link(ui, ver_rect, "release", version, &release);
+    let (own_clicked, own_lit) = link(ui, own_rect, "profile", owner, &profile);
     let tone = |lit: bool| if lit { palette.fg } else { palette.dim };
 
     let painter = ui.painter();
@@ -4064,7 +4080,15 @@ fn title_lockup(ui: &mut egui::Ui, palette: Theme) -> bool {
     painter.galley(ver_rect.min, ver, tone(ver_lit));
     painter.galley(by_pos, by, palette.dim);
     painter.galley(own_rect.min, own, tone(own_lit));
-    home.clicked()
+    if home.clicked() {
+        Some(TitleClick::Home)
+    } else if ver_clicked {
+        Some(TitleClick::Open("the release page", release))
+    } else if own_clicked {
+        Some(TitleClick::Open("the profile", profile))
+    } else {
+        None
+    }
 }
 
 /// Above the job list while a full disk holds the queue: waiting jobs start
@@ -4503,13 +4527,11 @@ mod tests {
 
     #[test]
     fn header_links_point_at_the_release_and_the_owner() {
-        assert_eq!(
-            release_url(),
-            format!(
-                "https://github.com/danted4/torrenter/releases/tag/v{}",
-                identity::VERSION
-            )
-        );
+        // The exact release of this build, never /releases/latest.
+        let release = release_url();
+        assert!(release.starts_with("https://github.com/danted4/torrenter/releases/tag/v"));
+        assert!(release.ends_with(VERSION_TAG));
+        assert!(!release.contains("latest"));
         assert_eq!(
             owner_profile(),
             ("danted4", "https://github.com/danted4".to_owned())
