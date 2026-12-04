@@ -21,6 +21,15 @@ use crate::update::{self, AvailableUpdate};
 const WINDOW_INNER: [f32; 2] = [960.0, 580.0];
 const WINDOW_MIN: [f32; 2] = [760.0, 440.0];
 const INDETERMINATE_SPAN: f32 = 0.28;
+/// The bottom bar with the GitHub and Discord links; toasts sit above it.
+const FOOTER_H: f32 = 30.0;
+/// The footer's side margin (also how far its rule reaches past the content).
+const FOOTER_PAD: i8 = 16;
+const FOOTER_ICON: f32 = 13.0;
+const GITHUB_URL: &str = "https://github.com/danted4/torrenter/issues";
+/// The danted4 server's permanent invite to #welcome (no expiry): channel
+/// links only open for members.
+const DISCORD_URL: &str = "https://discord.gg/m2DGuDDx3b";
 const INDETERMINATE_HZ: f32 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -310,6 +319,14 @@ struct GuiApp {
     /// Private `.torrent` files picked or dropped while a debrid account is
     /// the route: each asks "download from its tracker's peers?" in turn.
     private_asks: VecDeque<PrivateAsk>,
+    /// Footer link marks, rasterised for the current pixels-per-point.
+    link_marks: Option<LinkMarks>,
+}
+
+struct LinkMarks {
+    pixels_per_point: f32,
+    github: egui::TextureHandle,
+    discord: egui::TextureHandle,
 }
 
 /// A private torrent that cannot go through the chosen debrid account.
@@ -478,6 +495,7 @@ impl GuiApp {
             debrid_remove_after: config.debrid_remove_after,
             connections: config.connections,
             max_downloads: update::effective_max_downloads(&config),
+            link_marks: None,
             settings_tab: SettingsTab::default(),
             add_form: None,
             account_notes: HashMap::new(),
@@ -915,7 +933,7 @@ impl GuiApp {
                 }
             }
         }
-        if let Err(error) = open::that(&target) {
+        if let Err(error) = open::that_detached(&target) {
             self.toast_fail(format!("could not open folder: {error}"));
         }
     }
@@ -1227,6 +1245,17 @@ impl eframe::App for GuiApp {
                     },
                 );
             });
+
+        egui::TopBottomPanel::bottom("footer")
+            .exact_height(FOOTER_H)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(self.surface(palette.bg))
+                    .inner_margin(egui::Margin::symmetric(FOOTER_PAD, 0)),
+            )
+            .show(ctx, |ui| self.show_footer(ui, palette));
 
         egui::CentralPanel::default()
             .frame(
@@ -2685,13 +2714,81 @@ impl GuiApp {
         }
     }
 
+    /// The bottom bar: a hairline, a short line on where to go, then the
+    /// GitHub (issues) and Discord links. Static on every page, like the header.
+    fn show_footer(&mut self, ui: &mut egui::Ui, palette: Theme) {
+        // The same thin rule the header has under it.
+        let full = ui.max_rect();
+        let rule = ui.visuals().widgets.noninteractive.bg_stroke;
+        let pad = f32::from(FOOTER_PAD);
+        ui.painter().hline(
+            (full.left() - pad)..=(full.right() + pad),
+            full.top() + rule.width * 0.5,
+            rule,
+        );
+        let ppp = ui.ctx().pixels_per_point();
+        let (github, discord) = match &self.link_marks {
+            Some(marks) if marks.pixels_per_point == ppp => (marks.github.id(), marks.discord.id()),
+            _ => {
+                let side = (FOOTER_ICON * ppp).round().max(1.0) as usize;
+                let load = |name: &str, path: &str| {
+                    let pixels = crate::link_marks::mask(path, side)
+                        .into_iter()
+                        .map(Color32::from_white_alpha)
+                        .collect();
+                    ui.ctx().load_texture(
+                        name,
+                        egui::ColorImage {
+                            size: [side, side],
+                            pixels,
+                        },
+                        egui::TextureOptions::LINEAR,
+                    )
+                };
+                let marks = LinkMarks {
+                    pixels_per_point: ppp,
+                    github: load("footer-github", crate::link_marks::GITHUB),
+                    discord: load("footer-discord", crate::link_marks::DISCORD),
+                };
+                let ids = (marks.github.id(), marks.discord.id());
+                self.link_marks = Some(marks);
+                ids
+            }
+        };
+        let mut open = None;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if footer_link(ui, discord, "Discord", DISCORD_URL, palette).clicked() {
+                open = Some(("Discord", DISCORD_URL));
+            }
+            if footer_link(ui, github, "GitHub", GITHUB_URL, palette).clicked() {
+                open = Some(("GitHub", GITHUB_URL));
+            }
+            ui.add_space(8.0);
+            glass_text(
+                ui,
+                "facing an issue? report it on GitHub, or talk about it on Discord",
+                11.0,
+                palette.dim,
+                Sense::hover(),
+            );
+        });
+        // Detached: xdg-open can live as long as the browser it starts, and
+        // waiting on it would freeze the window.
+        if let Some((name, url)) = open {
+            if open::that_detached(url).is_err() {
+                self.toast_fail(format!("could not open {name}"));
+            }
+        }
+    }
+
     fn show_toasts(&mut self, ctx: &egui::Context, palette: Theme) {
         if self.toasts.is_empty() {
             return;
         }
         let mut clicked = None;
         egui::Area::new(egui::Id::new("toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -(FOOTER_H + 16.0)])
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 ui.set_max_width(360.0);
@@ -3697,6 +3794,66 @@ fn paint_copy(painter: &egui::Painter, rect: egui::Rect, color: Color32, page: C
     painter.rect_stroke(back, 1.5, stroke, egui::StrokeKind::Inside);
     painter.rect_filled(front, 1.5, page);
     painter.rect_stroke(front, 1.5, stroke, egui::StrokeKind::Inside);
+}
+
+/// A mark and its name: dim, and lit with a faint plate and outline on hover.
+fn footer_link(
+    ui: &mut egui::Ui,
+    mark: egui::TextureId,
+    name: &str,
+    url: &str,
+    palette: Theme,
+) -> egui::Response {
+    const PAD: egui::Vec2 = egui::vec2(6.0, 3.0);
+    const GAP: f32 = 5.0;
+    let galley = ui.painter().layout_no_wrap(
+        name.to_string(),
+        FontId::new(11.0, FontFamily::Monospace),
+        Color32::PLACEHOLDER,
+    );
+    let size = egui::vec2(
+        FOOTER_ICON + GAP + galley.size().x,
+        FOOTER_ICON.max(galley.size().y),
+    ) + PAD * 2.0;
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    // Lit on hover and on keyboard focus alike.
+    let hovered = response.hovered() || response.has_focus();
+    let color = if hovered { palette.fg } else { palette.dim };
+    let painter = ui.painter();
+    // One wash behind mark and name (macOS glass), not one per part.
+    paint_brush_stroke(painter, rect);
+    if hovered {
+        painter.rect(
+            rect,
+            4,
+            Color32::from_rgba_unmultiplied(palette.row.r(), palette.row.g(), palette.row.b(), 236),
+            Stroke::new(1.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+    }
+    // On the pixel grid at the texture's own size, so LINEAR sampling stays
+    // one texel per pixel (crisp at 1x, 1.25x and 1.5x too).
+    let ppp = ui.ctx().pixels_per_point();
+    let snap = |v: f32| (v * ppp).round() / ppp;
+    let side = (FOOTER_ICON * ppp).round().max(1.0) / ppp;
+    let icon = egui::Rect::from_min_size(
+        egui::pos2(
+            snap(rect.left() + PAD.x),
+            snap(rect.center().y - side * 0.5),
+        ),
+        egui::vec2(side, side),
+    );
+    painter.image(
+        mark,
+        icon,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        color,
+    );
+    let pos = egui::pos2(icon.right() + GAP, rect.center().y - galley.size().y * 0.5);
+    painter.galley(pos, galley, color);
+    let response = click_cursor(response).on_hover_text(url);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, name));
+    response
 }
 
 fn click_cursor(response: egui::Response) -> egui::Response {

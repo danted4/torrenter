@@ -26,7 +26,13 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             header(colors)
             if settingsOpen {
-                PageBar(name: "settings", colors: colors) { settingsOpen = false }
+                PageBar(
+                    name: "settings", links: true,
+                    onLinkFailed: { owner.notice = "could not open \($0)" },
+                    colors: colors
+                ) { settingsOpen = false }
+                // So a link that could not open says so here too.
+                noticeLine
                 SettingsView(themeId: $themeId, tab: $settingsTab)
             } else if owner.filesOpen != nil {
                 FilesView(list: owner.fileList, owner: owner, colors: colors)
@@ -93,13 +99,17 @@ struct ContentView: View {
         )
     }
 
+    @ViewBuilder private var noticeLine: some View {
+        if let notice = owner.notice {
+            Text(notice)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundColor(colors.fail)
+        }
+    }
+
     private var main: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let notice = owner.notice {
-                Text(notice)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundColor(colors.fail)
-            }
+            noticeLine
             modeSwitch(colors)
             urlField(colors)
             HStack(spacing: 12) {
