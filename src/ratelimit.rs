@@ -316,6 +316,8 @@ struct Entry {
     up_slice: Slice,
     /// Held a download slot at the last rebalance.
     had_slot: bool,
+    /// Has held a slot once; a seeder that gave its slot back still uploads.
+    started: bool,
 }
 
 #[derive(Default)]
@@ -405,6 +407,7 @@ impl RateLimits {
                 down_slice: Slice::default(),
                 up_slice: Slice::default(),
                 had_slot: false,
+                started: false,
             });
             id
         };
@@ -447,6 +450,7 @@ impl RateLimits {
                 entry.down_slice = Slice::default();
             }
             entry.had_slot = downloading;
+            entry.started |= downloading;
             // Torrents report librqbit's smooth live speed; HTTP and debrid
             // grow `downloaded` chunk by chunk, so theirs is its slope.
             let down = entry.down_meter.read(
@@ -467,11 +471,14 @@ impl RateLimits {
                 snapshot.uploaded.load(Ordering::Relaxed),
                 snapshot.upload_bps.load(Ordering::Relaxed),
             );
-            if entry.rate.uploads.load(Ordering::Relaxed) && !paused {
+            let uploads = entry.rate.uploads.load(Ordering::Relaxed);
+            if uploads && entry.started && !paused {
                 up_jobs.push((index, up));
             } else {
+                // Never unlimited: librqbit unpauses before the next rebuild.
                 entry.up_slice = Slice::default();
-                entry.rate.up_share.store(0, Ordering::Relaxed);
+                let floor = if uploads && up_cap != 0 { FLOOR_BPS } else { 0 };
+                entry.rate.up_share.store(floor, Ordering::Relaxed);
             }
         }
         let jobs = &mut state.jobs;
@@ -720,16 +727,27 @@ mod tests {
             "the only uploader"
         );
         let _gb = limits.register(&b, false);
-        let gw = limits.register(&waiting, false);
+        let gw = limits.register(&waiting, true);
         let share = |s: &Arc<JobSnapshot>| s.rate().unwrap().down_share();
         assert_eq!((share(&a), share(&b)), (512 * 1024, 512 * 1024));
         assert_eq!(share(&waiting), FLOOR_BPS, "no slot, no share of the cap");
         assert_eq!(a.rate().unwrap().up_share(), 512 * 1024, "not measured yet");
         assert_eq!(b.rate().unwrap().up_share(), 0, "not a share-mode torrent");
+        let up = |s: &Arc<JobSnapshot>| s.rate().unwrap().up_share();
+        assert_eq!(
+            up(&waiting),
+            FLOOR_BPS,
+            "queued: no share of the upload cap"
+        );
         // Pausing gives the share to the other job.
         a.toggle_pause();
         limits.rebalance();
         assert_eq!(share(&b), 1024 * 1024);
+        assert_eq!(up(&a), FLOOR_BPS);
+        a.toggle_pause();
+        a.detach_slot();
+        limits.rebalance();
+        assert_eq!(up(&a), 512 * 1024, "seeding after its first slot");
         // Lifting the limits frees everyone; a dropped guard detaches.
         limits.set_caps(None, None);
         assert_eq!((share(&b), b.rate().unwrap().down.rate()), (0, 0));
