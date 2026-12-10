@@ -17,6 +17,7 @@ use crate::http::{
 use crate::jobs::{self, JobKind, LoadJobs, PersistedJob, RestoreAction};
 use crate::paths::plain_path;
 use crate::progress::{acquire_slot, is_disk_full, is_stopped, JobSnapshot, DISK_FULL, QUEUED};
+use crate::ratelimit::RateLimits;
 use crate::slots::{clamp_max_downloads, Slots, DEFAULT_MAX_DOWNLOADS};
 use crate::torrent::{
     magnet_display_name, magnet_info_hash_hex, magnet_payload_present, start_download_reported,
@@ -251,12 +252,20 @@ struct Inner {
     debrid_bases: HashMap<Service, Url>,
 }
 
+/// What `Session` shares with its engine thread.
+struct Shared {
+    slots: Arc<Slots>,
+    limits: Arc<RateLimits>,
+}
+
 pub struct Session {
     inner: Arc<Mutex<Inner>>,
     engine: Sender<EngineCmd>,
     events: Mutex<Receiver<EngineEvent>>,
     /// Download slots, shared with the engine thread.
     slots: Arc<Slots>,
+    /// Speed limits, shared with the engine thread.
+    limits: Arc<RateLimits>,
 }
 
 impl Session {
@@ -273,10 +282,18 @@ impl Session {
         let (engine_tx, engine_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
         let slots = Slots::new(DEFAULT_MAX_DOWNLOADS);
+        let limits = RateLimits::new();
         let engine_slots = Arc::clone(&slots);
-        thread::spawn(move || engine_loop(engine_rx, event_tx, engine_slots));
+        let engine_limits = Arc::clone(&limits);
+        thread::spawn(move || engine_loop(engine_rx, event_tx, engine_slots, engine_limits));
         Self::with_channels(
-            dest, jobs_path, seed, leech_only, engine_tx, event_rx, slots,
+            dest,
+            jobs_path,
+            seed,
+            leech_only,
+            engine_tx,
+            event_rx,
+            Shared { slots, limits },
         )
     }
 
@@ -287,7 +304,7 @@ impl Session {
         leech_only: bool,
         engine_tx: Sender<EngineCmd>,
         event_rx: Receiver<EngineEvent>,
-        slots: Arc<Slots>,
+        Shared { slots, limits }: Shared,
     ) -> Self {
         Self {
             inner: Arc::new(Mutex::new(Inner {
@@ -310,6 +327,7 @@ impl Session {
             engine: engine_tx,
             events: Mutex::new(event_rx),
             slots,
+            limits,
         }
     }
 
@@ -356,6 +374,12 @@ impl Session {
 
     pub fn max_downloads(&self) -> usize {
         self.slots.cap()
+    }
+
+    /// Global speed limits in KiB/s (`None` or 0 = no limit), shared fairly
+    /// between running jobs. Applies live.
+    pub fn set_speed_limits(&self, download_kib: Option<u32>, upload_kib: Option<u32>) {
+        self.limits.set_caps(download_kib, upload_kib);
     }
 
     /// A download hit a full disk: waiting jobs do not start until something
@@ -1520,15 +1544,22 @@ impl Drop for SlotRelease {
     }
 }
 
-fn engine_loop(rx: Receiver<EngineCmd>, tx: Sender<EngineEvent>, slots: Arc<Slots>) {
+fn engine_loop(
+    rx: Receiver<EngineCmd>,
+    tx: Sender<EngineEvent>,
+    slots: Arc<Slots>,
+    limits: Arc<RateLimits>,
+) {
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     let handle = runtime.handle().clone();
     let _keep_alive = thread::spawn(move || {
         runtime.block_on(std::future::pending::<()>());
     });
+    handle.spawn(RateLimits::run_balancer(Arc::downgrade(&limits)));
     while let Ok(cmd) = rx.recv() {
         let tx = tx.clone();
         let slots = Arc::clone(&slots);
+        let limits = Arc::clone(&limits);
         handle.spawn(async move {
             match cmd {
                 EngineCmd::Download {
@@ -1554,6 +1585,7 @@ fn engine_loop(rx: Receiver<EngineCmd>, tx: Sender<EngineEvent>, slots: Arc<Slot
                     // A paused job waits outside the line and takes no slot.
                     snapshot.attach_slot(slots, rank);
                     let _release = SlotRelease(Arc::clone(&snapshot));
+                    let _rate = limits.register(&snapshot, seed && kind == JobKind::Magnet);
                     if acquire_slot(&snapshot).await.is_err() {
                         snapshot.mark_stopped();
                         return;
@@ -2437,7 +2469,10 @@ mod tests {
             false,
             engine_tx,
             event_rx,
-            Slots::new(DEFAULT_MAX_DOWNLOADS),
+            Shared {
+                slots: Slots::new(DEFAULT_MAX_DOWNLOADS),
+                limits: RateLimits::new(),
+            },
         );
         (session, engine_rx, event_tx)
     }

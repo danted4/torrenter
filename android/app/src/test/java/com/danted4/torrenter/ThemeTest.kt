@@ -26,4 +26,10 @@ class ThemeTest {
         assertEquals(4, Prefs.maxDownloadsArg(4).toInt())
         assertEquals(8, Prefs.maxDownloadsArg(99).toInt())
     }
+
+    @Test
+    fun speedLimitZeroIsOff() {
+        assertEquals(null, Prefs.speedLimitArg(0))
+        assertEquals(5120u, Prefs.speedLimitArg(5120))
+    }
 }

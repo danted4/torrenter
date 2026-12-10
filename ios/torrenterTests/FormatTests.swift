@@ -119,4 +119,9 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Prefs.clampMaxDownloads(4), 4)
         XCTAssertEqual(Prefs.clampMaxDownloads(99), 8)
     }
+
+    func testSpeedLimitZeroIsOff() {
+        XCTAssertNil(Prefs.speedLimitArg(0))
+        XCTAssertEqual(Prefs.speedLimitArg(5120), 5120)
+    }
 }

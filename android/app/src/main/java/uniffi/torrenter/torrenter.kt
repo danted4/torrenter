@@ -782,6 +782,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -802,6 +806,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
 fun uniffi_torrenter_checksum_func_debrid_services(
 ): Short
 fun uniffi_torrenter_checksum_func_inspect_torrent_file(
+): Short
+fun uniffi_torrenter_checksum_func_speed_limit_choices(
 ): Short
 fun uniffi_torrenter_checksum_func_title_parts(
 ): Short
@@ -858,6 +864,8 @@ fun uniffi_torrenter_checksum_method_engine_set_job_files(
 fun uniffi_torrenter_checksum_method_engine_set_max_downloads(
 ): Short
 fun uniffi_torrenter_checksum_method_engine_set_seed(
+): Short
+fun uniffi_torrenter_checksum_method_engine_set_speed_limits(
 ): Short
 fun uniffi_torrenter_checksum_method_engine_stop(
 ): Short
@@ -974,6 +982,8 @@ fun uniffi_torrenter_fn_method_engine_set_max_downloads(`ptr`: Pointer,`max`: Ru
 ): Unit
 fun uniffi_torrenter_fn_method_engine_set_seed(`ptr`: Pointer,`seed`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_torrenter_fn_method_engine_set_speed_limits(`ptr`: Pointer,`downloadKib`: RustBuffer.ByValue,`uploadKib`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_torrenter_fn_method_engine_stop(`ptr`: Pointer,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_torrenter_fn_method_engine_toggle_pause(`ptr`: Pointer,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -983,6 +993,8 @@ fun uniffi_torrenter_fn_func_banner(uniffi_out_err: UniffiRustCallStatus,
 fun uniffi_torrenter_fn_func_debrid_services(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_torrenter_fn_func_inspect_torrent_file(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_torrenter_fn_func_speed_limit_choices(`upload`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_torrenter_fn_func_title_parts(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1121,6 +1133,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_torrenter_checksum_func_inspect_torrent_file() != 47923.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_torrenter_checksum_func_speed_limit_choices() != 1935.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_torrenter_checksum_func_title_parts() != 57565.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1203,6 +1218,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_torrenter_checksum_method_engine_set_seed() != 25898.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_torrenter_checksum_method_engine_set_speed_limits() != 57774.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_torrenter_checksum_method_engine_stop() != 36918.toShort()) {
@@ -1777,6 +1795,12 @@ public interface EngineInterface {
     
     fun `setSeed`(`seed`: kotlin.Boolean)
     
+    /**
+     * Total speed limits in KiB/s (`None` = no limit), shared fairly
+     * between running jobs. Applies live. Upload only matters for share mode.
+     */
+    fun `setSpeedLimits`(`downloadKib`: kotlin.UInt?, `uploadKib`: kotlin.UInt?)
+    
     fun `stop`(`id`: kotlin.ULong)
     
     fun `togglePause`(`id`: kotlin.ULong)
@@ -2240,6 +2264,21 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     
 
+    
+    /**
+     * Total speed limits in KiB/s (`None` = no limit), shared fairly
+     * between running jobs. Applies live. Upload only matters for share mode.
+     */override fun `setSpeedLimits`(`downloadKib`: kotlin.UInt?, `uploadKib`: kotlin.UInt?)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_torrenter_fn_method_engine_set_speed_limits(
+        it, FfiConverterOptionalUInt.lower(`downloadKib`),FfiConverterOptionalUInt.lower(`uploadKib`),_status)
+}
+    }
+    
+    
+
     override fun `stop`(`id`: kotlin.ULong)
         = 
     callWithPointer {
@@ -2608,6 +2647,41 @@ public object FfiConverterTypeJobView: FfiConverterRustBuffer<JobView> {
 
 
 /**
+ * One speed-limit chip: its value in KiB/s and its label (MB/s, no unit).
+ */
+data class LimitChoice (
+    var `kib`: kotlin.UInt, 
+    var `label`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLimitChoice: FfiConverterRustBuffer<LimitChoice> {
+    override fun read(buf: ByteBuffer): LimitChoice {
+        return LimitChoice(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LimitChoice) = (
+            FfiConverterUInt.allocationSize(value.`kib`) +
+            FfiConverterString.allocationSize(value.`label`)
+    )
+
+    override fun write(value: LimitChoice, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`kib`, buf)
+            FfiConverterString.write(value.`label`, buf)
+    }
+}
+
+
+
+/**
  * A debrid service this build offers.
  */
 data class ServiceView (
@@ -2878,6 +2952,38 @@ public object FfiConverterOptionalUByte: FfiConverterRustBuffer<kotlin.UByte?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -3082,6 +3188,34 @@ public object FfiConverterSequenceTypeJobView: FfiConverterRustBuffer<List<JobVi
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLimitChoice: FfiConverterRustBuffer<List<LimitChoice>> {
+    override fun read(buf: ByteBuffer): List<LimitChoice> {
+        val len = buf.getInt()
+        return List<LimitChoice>(len) {
+            FfiConverterTypeLimitChoice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LimitChoice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLimitChoice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LimitChoice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLimitChoice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeServiceView: FfiConverterRustBuffer<List<ServiceView>> {
     override fun read(buf: ByteBuffer): List<ServiceView> {
         val len = buf.getInt()
@@ -3126,6 +3260,19 @@ public object FfiConverterSequenceTypeServiceView: FfiConverterRustBuffer<List<S
     uniffiRustCallWithError(EngineException) { _status ->
     UniffiLib.INSTANCE.uniffi_torrenter_fn_func_inspect_torrent_file(
         FfiConverterByteArray.lower(`bytes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The speed-limit chips after **off**, the same on every front.
+         * `upload`: the upload-limit set (share mode), else the download set.
+         */ fun `speedLimitChoices`(`upload`: kotlin.Boolean): List<LimitChoice> {
+            return FfiConverterSequenceTypeLimitChoice.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_torrenter_fn_func_speed_limit_choices(
+        FfiConverterBoolean.lower(`upload`),_status)
 }
     )
     }

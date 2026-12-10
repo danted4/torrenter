@@ -670,6 +670,12 @@ public protocol EngineProtocol: AnyObject, Sendable {
     
     func setSeed(seed: Bool) 
     
+    /**
+     * Total speed limits in KiB/s (`None` = no limit), shared fairly
+     * between running jobs. Applies live. Upload only matters for share mode.
+     */
+    func setSpeedLimits(downloadKib: UInt32?, uploadKib: UInt32?) 
+    
     func stop(id: UInt64) 
     
     func togglePause(id: UInt64) 
@@ -996,6 +1002,18 @@ open func setMaxDownloads(max: UInt8?)  {try! rustCall() {
 open func setSeed(seed: Bool)  {try! rustCall() {
     uniffi_torrenter_fn_method_engine_set_seed(self.uniffiClonePointer(),
         FfiConverterBool.lower(seed),$0
+    )
+}
+}
+    
+    /**
+     * Total speed limits in KiB/s (`None` = no limit), shared fairly
+     * between running jobs. Applies live. Upload only matters for share mode.
+     */
+open func setSpeedLimits(downloadKib: UInt32?, uploadKib: UInt32?)  {try! rustCall() {
+    uniffi_torrenter_fn_method_engine_set_speed_limits(self.uniffiClonePointer(),
+        FfiConverterOptionUInt32.lower(downloadKib),
+        FfiConverterOptionUInt32.lower(uploadKib),$0
     )
 }
 }
@@ -1684,6 +1702,79 @@ public func FfiConverterTypeJobView_lower(_ value: JobView) -> RustBuffer {
 
 
 /**
+ * One speed-limit chip: its value in KiB/s and its label (MB/s, no unit).
+ */
+public struct LimitChoice {
+    public var kib: UInt32
+    public var label: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kib: UInt32, label: String) {
+        self.kib = kib
+        self.label = label
+    }
+}
+
+#if compiler(>=6)
+extension LimitChoice: Sendable {}
+#endif
+
+
+extension LimitChoice: Equatable, Hashable {
+    public static func ==(lhs: LimitChoice, rhs: LimitChoice) -> Bool {
+        if lhs.kib != rhs.kib {
+            return false
+        }
+        if lhs.label != rhs.label {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kib)
+        hasher.combine(label)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLimitChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LimitChoice {
+        return
+            try LimitChoice(
+                kib: FfiConverterUInt32.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LimitChoice, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.kib, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLimitChoice_lift(_ buf: RustBuffer) throws -> LimitChoice {
+    return try FfiConverterTypeLimitChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLimitChoice_lower(_ value: LimitChoice) -> RustBuffer {
+    return FfiConverterTypeLimitChoice.lower(value)
+}
+
+
+/**
  * A debrid service this build offers.
  */
 public struct ServiceView {
@@ -2155,6 +2246,30 @@ fileprivate struct FfiConverterOptionUInt8: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -2328,6 +2443,31 @@ fileprivate struct FfiConverterSequenceTypeJobView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLimitChoice: FfiConverterRustBuffer {
+    typealias SwiftType = [LimitChoice]
+
+    public static func write(_ value: [LimitChoice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLimitChoice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LimitChoice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LimitChoice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLimitChoice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeServiceView: FfiConverterRustBuffer {
     typealias SwiftType = [ServiceView]
 
@@ -2368,6 +2508,17 @@ public func inspectTorrentFile(bytes: Data)throws  -> TorrentFileView  {
     )
 })
 }
+/**
+ * The speed-limit chips after **off**, the same on every front.
+ * `upload`: the upload-limit set (share mode), else the download set.
+ */
+public func speedLimitChoices(upload: Bool) -> [LimitChoice]  {
+    return try!  FfiConverterSequenceTypeLimitChoice.lift(try! rustCall() {
+    uniffi_torrenter_fn_func_speed_limit_choices(
+        FfiConverterBool.lower(upload),$0
+    )
+})
+}
 public func titleParts() -> TitleParts  {
     return try!  FfiConverterTypeTitleParts_lift(try! rustCall() {
     uniffi_torrenter_fn_func_title_parts($0
@@ -2397,6 +2548,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_func_inspect_torrent_file() != 47923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_torrenter_checksum_func_speed_limit_choices() != 1935) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_func_title_parts() != 57565) {
@@ -2481,6 +2635,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_method_engine_set_seed() != 25898) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_torrenter_checksum_method_engine_set_speed_limits() != 57774) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_torrenter_checksum_method_engine_stop() != 36918) {

@@ -7,6 +7,7 @@ use anyhow::Result;
 use indicatif::{ProgressBar, ProgressStyle};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+use crate::ratelimit::JobRate;
 use crate::slots::{SlotTicket, Slots};
 
 #[derive(Debug)]
@@ -226,6 +227,9 @@ pub struct JobSnapshot {
     /// The job's place in the download-slot queue while its engine task
     /// runs (`None` for the CLI and the updater, which never wait).
     slot: Mutex<Option<SlotTicket>>,
+    /// The job's share of the speed limits while its engine task runs
+    /// (`None` for the CLI and the updater, which are never limited).
+    rate: Mutex<Option<Arc<JobRate>>>,
 }
 
 impl Default for JobSnapshot {
@@ -246,6 +250,7 @@ impl Default for JobSnapshot {
             error: Mutex::new(None),
             files: Mutex::new(FileState::default()),
             slot: Mutex::new(None),
+            rate: Mutex::new(None),
         }
     }
 }
@@ -378,6 +383,26 @@ impl JobSnapshot {
         drop(ticket);
     }
 
+    /// True while the job holds a download slot (it is downloading).
+    pub fn holds_slot(&self) -> bool {
+        mutex_lock(&self.slot)
+            .as_ref()
+            .is_some_and(SlotTicket::holding)
+    }
+
+    pub fn attach_rate(&self, rate: Arc<JobRate>) {
+        *mutex_lock(&self.rate) = Some(rate);
+    }
+
+    pub fn detach_rate(&self) {
+        mutex_lock(&self.rate).take();
+    }
+
+    /// The job's share of the speed limits (`None` = never limited).
+    pub fn rate(&self) -> Option<Arc<JobRate>> {
+        mutex_lock(&self.rate).clone()
+    }
+
     /// Paused or seeding: give the slot to the next waiting job.
     pub fn release_slot(&self) {
         if let Some(ticket) = mutex_lock(&self.slot).as_mut() {
@@ -389,10 +414,20 @@ impl JobSnapshot {
     /// is its turn) or it has no place in a queue at all.
     pub fn poll_slot(&self) -> bool {
         let paused = self.is_paused();
-        match mutex_lock(&self.slot).as_mut() {
-            Some(ticket) => ticket.poll(paused),
-            None => true,
+        let (holds, taken_now) = match mutex_lock(&self.slot).as_mut() {
+            Some(ticket) => {
+                let before = ticket.holding();
+                let holds = ticket.poll(paused);
+                (holds, holds && !before)
+            }
+            None => (true, false),
+        };
+        if taken_now {
+            if let Some(rate) = self.rate() {
+                rate.nudge();
+            }
         }
+        holds
     }
 
     fn slots(&self) -> Option<Arc<Slots>> {

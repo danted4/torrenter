@@ -223,6 +223,31 @@ pub fn inspect_torrent_file(bytes: Vec<u8>) -> Result<TorrentFileView, EngineErr
         })
 }
 
+/// One speed-limit chip: its value in KiB/s and its label (MB/s, no unit).
+#[derive(uniffi::Record)]
+pub struct LimitChoice {
+    pub kib: u32,
+    pub label: String,
+}
+
+/// The speed-limit chips after **off**, the same on every front.
+/// `upload`: the upload-limit set (share mode), else the download set.
+#[uniffi::export]
+pub fn speed_limit_choices(upload: bool) -> Vec<LimitChoice> {
+    let choices = if upload {
+        crate::ratelimit::UPLOAD_CHOICES_KIB
+    } else {
+        crate::ratelimit::DOWNLOAD_CHOICES_KIB
+    };
+    choices
+        .iter()
+        .map(|&kib| LimitChoice {
+            kib,
+            label: crate::ratelimit::limit_label(kib),
+        })
+        .collect()
+}
+
 #[uniffi::export]
 pub fn debrid_services() -> Vec<ServiceView> {
     Service::offered()
@@ -393,6 +418,12 @@ impl Engine {
 
     pub fn set_debrid_remove_after(&self, enabled: bool) {
         self.session.set_debrid_remove_after(enabled);
+    }
+
+    /// Total speed limits in KiB/s (`None` = no limit), shared fairly
+    /// between running jobs. Applies live. Upload only matters for share mode.
+    pub fn set_speed_limits(&self, download_kib: Option<u32>, upload_kib: Option<u32>) {
+        self.session.set_speed_limits(download_kib, upload_kib);
     }
 
     /// Downloads at once (`None` = 4; 1–8). Applies live.

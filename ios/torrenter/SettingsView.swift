@@ -85,6 +85,9 @@ struct SettingsView: View {
         }
     }
 
+    /// Constants from the engine: read once, not on every body pass.
+    private static let downloadLimitChoices = speedLimitChoices(upload: false)
+
     private var downloads: some View {
         Group {
             pageTitle("downloads")
@@ -109,6 +112,22 @@ struct SettingsView: View {
                     HStack(spacing: 4) {
                         ForEach(1...8, id: \.self) { max in
                             chip("\(max)", on: owner.maxDownloads == max) { owner.maxDownloads = max }
+                        }
+                    }
+                }
+            }
+            tile(
+                "download limit",
+                "MB/s, all running downloads together (peers, HTTP and debrid), shared fairly",
+                stacked: true
+            ) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        chip("off", on: owner.downloadLimit == 0) { owner.downloadLimit = 0 }
+                        ForEach(Self.downloadLimitChoices, id: \.kib) { choice in
+                            chip(choice.label, on: owner.downloadLimit == Int(choice.kib)) {
+                                owner.downloadLimit = Int(choice.kib)
+                            }
                         }
                     }
                 }

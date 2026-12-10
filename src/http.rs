@@ -1046,6 +1046,8 @@ async fn stream_into_file(
 ) -> Result<()> {
     let mut remaining = max_bytes;
     let mut stream = response.bytes_stream();
+    // The job's share of the download limit (none for the updater and CLI).
+    let rate = progress.snapshot().and_then(|snapshot| snapshot.rate());
     let result: Result<()> = async {
         loop {
             check_stop(progress.snapshot().map(Arc::as_ref))?;
@@ -1083,6 +1085,14 @@ async fn stream_into_file(
             let next = downloaded.load(Ordering::Relaxed);
             if next > progress.length().unwrap_or(0) {
                 progress.set_length(next);
+            }
+            if let Some(rate) = &rate {
+                // Pay for the chunk already written; stop and pause cut
+                // the wait short (the loop top handles them).
+                tokio::select! {
+                    _ = rate.down.take(n) => {}
+                    _ = until_stop_or_pause(progress.snapshot().map(Arc::as_ref)) => {}
+                }
             }
             if remaining == Some(0) {
                 break;
@@ -1798,6 +1808,28 @@ mod tests {
             tokio::fs::read(dir.path().join("payload.bin"))
                 .await
                 .unwrap(),
+            body
+        );
+    }
+
+    #[tokio::test]
+    async fn a_job_with_a_rate_share_downloads_no_faster() {
+        let body = pattern_body(64 * 1024);
+        let dir = tempfile::tempdir().unwrap();
+        let test_server = spawn_server(config(body.clone(), true, true)).await;
+        let snapshot = Arc::new(JobSnapshot::default());
+        let rate = Arc::new(crate::ratelimit::JobRate::default());
+        // 128 KiB/s with no starting burst: 64 KiB takes about half a second.
+        rate.down.set_rate(128 * 1024);
+        snapshot.attach_rate(rate);
+        let started = std::time::Instant::now();
+        start_url_download_reported_in(&test_server.url, layout(&dir), snapshot)
+            .await
+            .unwrap();
+        let elapsed = started.elapsed();
+        assert!(elapsed >= Duration::from_millis(400), "took {elapsed:?}");
+        assert_eq!(
+            fs::read(dir.path().join("payload.bin")).await.unwrap(),
             body
         );
     }

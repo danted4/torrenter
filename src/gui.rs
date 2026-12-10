@@ -305,6 +305,9 @@ struct GuiApp {
     connections: Option<u8>,
     /// Downloads at once (1–8).
     max_downloads: usize,
+    /// Total speed limits in KiB/s (`None` = no limit).
+    download_limit: Option<u32>,
+    upload_limit: Option<u32>,
     /// Settings page: the category shown in the content pane.
     settings_tab: SettingsTab,
     /// Settings page: the add-account form, while open.
@@ -458,6 +461,8 @@ impl GuiApp {
         let session = Session::open(dest.clone(), jobs_path, seed);
         session.set_connections(config.connections);
         session.set_max_downloads(config.max_downloads);
+        let (download_limit, upload_limit) = update::effective_speed_limits(&config);
+        session.set_speed_limits(download_limit, upload_limit);
         session.set_debrid_remove_after(config.debrid_remove_after);
         let debrid_route = config.debrid_route.clone().filter(|id| !id.is_empty());
         let (account_tx, account_rx) = mpsc::channel();
@@ -495,6 +500,8 @@ impl GuiApp {
             debrid_remove_after: config.debrid_remove_after,
             connections: config.connections,
             max_downloads: update::effective_max_downloads(&config),
+            download_limit,
+            upload_limit,
             link_marks: None,
             settings_tab: SettingsTab::default(),
             add_form: None,
@@ -2089,6 +2096,46 @@ impl GuiApp {
                 }
             },
         );
+        for upload in [false, true] {
+            let (title, description, choices, current) = if upload {
+                (
+                    "upload limit",
+                    "MB/s, all share-mode torrents together",
+                    crate::ratelimit::UPLOAD_CHOICES_KIB,
+                    self.upload_limit,
+                )
+            } else {
+                (
+                    "download limit",
+                    "MB/s, all running downloads together (peers, HTTP and debrid), shared fairly",
+                    crate::ratelimit::DOWNLOAD_CHOICES_KIB,
+                    self.download_limit,
+                )
+            };
+            setting_card(
+                ui,
+                fill,
+                palette,
+                (title, description),
+                300.0,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    // right-to-left: listed in reverse so they read off → max
+                    for &kib in choices.iter().rev() {
+                        let on = current == Some(kib);
+                        let label = crate::ratelimit::limit_label(kib);
+                        if route_chip(ui, &label, on, palette).clicked() && !on {
+                            self.set_speed_limit(upload, Some(kib));
+                        }
+                    }
+                    let off = current.is_none();
+                    if route_chip(ui, "off", off, palette).clicked() && !off {
+                        self.set_speed_limit(upload, None);
+                    }
+                },
+            );
+        }
         setting_card(
             ui,
             fill,
@@ -2197,6 +2244,18 @@ impl GuiApp {
         self.max_downloads = usize::from(max);
         self.session.set_max_downloads(Some(max));
         let _ = update::set_max_downloads(Some(max));
+    }
+
+    fn set_speed_limit(&mut self, upload: bool, kib: Option<u32>) {
+        if upload {
+            self.upload_limit = kib;
+            let _ = update::set_upload_limit(kib);
+        } else {
+            self.download_limit = kib;
+            let _ = update::set_download_limit(kib);
+        }
+        self.session
+            .set_speed_limits(self.download_limit, self.upload_limit);
     }
 
     fn set_connections(&mut self, parts: Option<u8>) {

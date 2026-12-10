@@ -43,6 +43,13 @@ final class EngineOwner: ObservableObject {
             engine?.setMaxDownloads(max: UInt8(Prefs.clampMaxDownloads(maxDownloads)))
         }
     }
+    /// Total download speed limit in KiB/s (0 = off). Applies live.
+    @Published var downloadLimit: Int = Prefs.downloadLimit() {
+        didSet {
+            Prefs.saveDownloadLimit(downloadLimit)
+            engine?.setSpeedLimits(downloadKib: Prefs.speedLimitArg(downloadLimit), uploadKib: nil)
+        }
+    }
     /// A download hit a full disk: waiting jobs are held until "resume".
     @Published private(set) var queueHeld = false
     @Published var removeAfter: Bool = Prefs.removeAfter() {
@@ -105,6 +112,7 @@ final class EngineOwner: ObservableObject {
         }
         created.setConnections(parts: connections > 0 ? UInt8(min(connections, 16)) : nil)
         created.setMaxDownloads(max: UInt8(Prefs.clampMaxDownloads(maxDownloads)))
+        created.setSpeedLimits(downloadKib: Prefs.speedLimitArg(downloadLimit), uploadKib: nil)
         created.setDebridRemoveAfter(enabled: removeAfter)
         do {
             try created.hydrate()

@@ -142,6 +142,8 @@ private fun AppScreen(
     var debridRoute by remember { mutableStateOf(Prefs.debridRoute(prefs)) }
     var connections by remember { mutableStateOf(Prefs.connections(prefs)) }
     var maxDownloads by remember { mutableStateOf(Prefs.maxDownloads(prefs)) }
+    var downloadLimit by remember { mutableStateOf(Prefs.speedLimit(prefs, upload = false)) }
+    var uploadLimit by remember { mutableStateOf(Prefs.speedLimit(prefs, upload = true)) }
     // A download hit a full disk: waiting jobs are held until "resume".
     var queueHeld by remember { mutableStateOf(false) }
     var removeAfter by remember { mutableStateOf(Prefs.removeAfter(prefs)) }
@@ -417,6 +419,16 @@ private fun AppScreen(
                     maxDownloads = it
                     Prefs.saveMaxDownloads(prefs, it)
                     engine?.setMaxDownloads(Prefs.maxDownloadsArg(it))
+                },
+                downloadLimit = downloadLimit,
+                uploadLimit = uploadLimit,
+                onSpeedLimit = { upload, kib ->
+                    if (upload) uploadLimit = kib else downloadLimit = kib
+                    Prefs.saveSpeedLimit(prefs, upload, kib)
+                    engine?.setSpeedLimits(
+                        Prefs.speedLimitArg(if (upload) downloadLimit else kib),
+                        Prefs.speedLimitArg(if (upload) kib else uploadLimit),
+                    )
                 },
                 removeAfter = removeAfter,
                 onRemoveAfter = {

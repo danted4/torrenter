@@ -94,6 +94,7 @@ enum Prefs {
     static let debridRouteKey = "debridRoute"
     static let connectionsKey = "connections"
     static let maxDownloadsKey = "maxDownloads"
+    static let downloadLimitKey = "downloadLimit"
     static let removeAfterKey = "debridRemoveAfter"
 
     /// Remembered debrid account id for magnet jobs; nil is default (peers).
@@ -130,6 +131,20 @@ enum Prefs {
 
     static func clampMaxDownloads(_ max: Int) -> Int {
         Swift.min(Swift.max(max, 1), 8)
+    }
+
+    /// Total download speed limit in KiB/s; 0 is no limit. iOS never
+    /// uploads, so there is no upload limit.
+    static func downloadLimit() -> Int {
+        UserDefaults.standard.integer(forKey: downloadLimitKey)
+    }
+
+    static func saveDownloadLimit(_ kib: Int) {
+        UserDefaults.standard.set(Swift.max(kib, 0), forKey: downloadLimitKey)
+    }
+
+    static func speedLimitArg(_ kib: Int) -> UInt32? {
+        kib > 0 ? UInt32(kib) : nil
     }
 
     static func removeAfter() -> Bool {
