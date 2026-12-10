@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uniffi.torrenter.debridServices
+import uniffi.torrenter.speedLimitChoices
 
 /** Settings categories, shown as chips across the top (the desktop sidebar). */
 enum class SettingsTab(
@@ -81,6 +82,10 @@ fun SettingsScreen(
     onConnections: (Int) -> Unit,
     maxDownloads: Int,
     onMaxDownloads: (Int) -> Unit,
+    /** KiB/s, 0 = off. */
+    downloadLimit: Int,
+    uploadLimit: Int,
+    onSpeedLimit: (upload: Boolean, kib: Int) -> Unit,
     removeAfter: Boolean,
     onRemoveAfter: (Boolean) -> Unit,
     onAddAccount: (service: String, name: String, key: String) -> Boolean,
@@ -135,6 +140,30 @@ fun SettingsScreen(
                         ) {
                             (1..8).forEach { max ->
                                 Chip("$max", maxDownloads == max, palette) { onMaxDownloads(max) }
+                            }
+                        }
+                    }
+                    listOf(false, true).forEach { upload ->
+                        val current = if (upload) uploadLimit else downloadLimit
+                        Tile(
+                            if (upload) "upload limit" else "download limit",
+                            if (upload) {
+                                "MB/s, all share-mode torrents together"
+                            } else {
+                                "MB/s, all running downloads together (peers, HTTP and debrid), shared fairly"
+                            },
+                            palette,
+                            stacked = true,
+                        ) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Chip("off", current == 0, palette) { onSpeedLimit(upload, 0) }
+                                speedLimitChoices(upload).forEach { choice ->
+                                    val kib = choice.kib.toInt()
+                                    Chip(choice.label, current == kib, palette) { onSpeedLimit(upload, kib) }
+                                }
                             }
                         }
                     }

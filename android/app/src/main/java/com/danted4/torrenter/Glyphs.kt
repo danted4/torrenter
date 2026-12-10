@@ -254,7 +254,6 @@ private fun SwapArrows(color: Color) {
     }
 }
 
-/** Header cog: opens settings; a back arrow while settings are open. */
 /**
  * The first line of every inner page (settings, a job's files): "← name",
  * an optional detail and a note on the right, then a hairline. The arrow and
@@ -324,6 +323,7 @@ fun BrandLinkPair(
     }
 }
 
+/** The header cog (opens settings); `open` draws the page bar's back arrow instead. */
 @Composable
 fun CogGlyph(
     color: Color,

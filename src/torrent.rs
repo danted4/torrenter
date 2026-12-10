@@ -72,20 +72,35 @@ pub(crate) fn normalize_info_hash(hash: &str) -> String {
     out
 }
 
+/// The magnet's `dn`, decoded the way browsers and trackers write it: `+` is
+/// a space (form encoding) and `%2B` a real plus.
 pub fn magnet_display_name(magnet_uri: &str) -> Option<String> {
-    magnet_uri.split(['?', '&']).find_map(|part| {
-        let value = part.strip_prefix("dn=")?;
-        let decoded = percent_encoding::percent_decode_str(value)
-            .decode_utf8()
-            .ok()?
-            .into_owned();
-        let trimmed = decoded.trim();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed.to_string())
-        }
-    })
+    dn_value(magnet_uri).and_then(|value| decode_dn(&value.replace('+', " ")))
+}
+
+/// The `dn` as builds before 3.10.5 decoded it (`+` kept). Folders those
+/// builds made keep that spelling, so restore and restart still find them.
+fn legacy_display_name(magnet_uri: &str) -> Option<String> {
+    dn_value(magnet_uri).and_then(decode_dn)
+}
+
+fn dn_value(magnet_uri: &str) -> Option<&str> {
+    magnet_uri
+        .split(['?', '&'])
+        .find_map(|part| part.strip_prefix("dn="))
+}
+
+fn decode_dn(value: &str) -> Option<String> {
+    let decoded = percent_encoding::percent_decode_str(value)
+        .decode_utf8()
+        .ok()?
+        .into_owned();
+    let trimmed = decoded.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 const HASH_MARKER: &str = ".torrenter-hash";
@@ -183,6 +198,23 @@ fn magnet_folder_base(magnet_uri: &str) -> Option<(String, String)> {
     Some((base, hash))
 }
 
+/// Every folder name this magnet may already own, current spelling first,
+/// then the pre-3.10.5 one (`Big+Buck+Bunny`) when it differs.
+fn owned_folder_candidates(magnet_uri: &str, base: &str, hash: &str) -> Vec<String> {
+    let mut names = folder_candidates(base, hash);
+    if let Some(legacy) = legacy_display_name(magnet_uri)
+        .and_then(|name| sanitize_folder_name(&name))
+        .filter(|legacy| legacy != base)
+    {
+        for name in folder_candidates(&legacy, hash) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
 pub fn magnet_payload_present(dest: &Path, magnet_uri: &str) -> bool {
     let Some(name) = magnet_sub_folder(dest, magnet_uri) else {
         return false;
@@ -228,7 +260,7 @@ fn folder_has_payload(root: &Path) -> bool {
 
 pub fn magnet_sub_folder(dest: &Path, magnet_uri: &str) -> Option<String> {
     let (base, hash) = magnet_folder_base(magnet_uri)?;
-    folder_candidates(&base, &hash)
+    owned_folder_candidates(magnet_uri, &base, &hash)
         .into_iter()
         .find(|name| folder_belongs_to(&dest.join(name), &hash))
 }
@@ -237,6 +269,9 @@ pub fn claim_magnet_sub_folder(dest: &Path, magnet_uri: &str) -> Result<String> 
     let (base, hash) = magnet_folder_base(magnet_uri).context("magnet has no info hash")?;
     std::fs::create_dir_all(dest)
         .with_context(|| format!("failed to create download folder {}", dest.display()))?;
+    if let Some(owned) = magnet_sub_folder(dest, magnet_uri) {
+        return Ok(owned);
+    }
     for name in folder_candidates(&base, &hash) {
         let path = dest.join(&name);
         if folder_belongs_to(&path, &hash) {
@@ -416,6 +451,25 @@ fn apply_live_stats(progress: &ProgressHandle, stats: &librqbit::TorrentStats, s
     }
 }
 
+/// Copies the job's speed-limit shares into its own librqbit session (one
+/// session per job), skipping small changes: each change rebuilds librqbit's
+/// limiter with a fresh burst.
+fn apply_rate_shares(progress: &ProgressHandle, session: &Session, applied: &mut (u64, u64)) {
+    let Some(rate) = progress.snapshot().and_then(|snapshot| snapshot.rate()) else {
+        return;
+    };
+    let to_limit = |bps: u64| std::num::NonZeroU32::new(bps.min(u64::from(u32::MAX)) as u32);
+    let (down, up) = (rate.down_share(), rate.up_share());
+    if crate::ratelimit::share_changed(applied.0, down) {
+        session.ratelimits.set_download_bps(to_limit(down));
+        applied.0 = down;
+    }
+    if crate::ratelimit::share_changed(applied.1, up) {
+        session.ratelimits.set_upload_bps(to_limit(up));
+        applied.1 = up;
+    }
+}
+
 async fn run_torrent(
     session: &std::sync::Arc<Session>,
     magnet_uri: &str,
@@ -524,6 +578,8 @@ async fn run_torrent(
     // file would never wake it).
     let mut download_done = false;
     let mut seed_announced = false;
+    // Speed-limit shares last given to this job's librqbit session.
+    let mut applied_limits = (0u64, 0u64);
     // "2" ends the controls future; never poll it again after that.
     let mut controls_done = false;
     loop {
@@ -580,6 +636,7 @@ async fn run_torrent(
                     bail!("{error}");
                 }
                 apply_live_stats(&progress, &stats, session);
+                apply_rate_shares(&progress, session, &mut applied_limits);
                 let initializing = matches!(stats.state, TorrentStatsState::Initializing { .. });
                 let settled = matches!(stats.state, TorrentStatsState::Live | TorrentStatsState::Paused);
                 let mut applied_now = false;
@@ -818,6 +875,45 @@ mod tests {
     fn reads_magnet_display_name() {
         let uri = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel";
         assert_eq!(magnet_display_name(uri).as_deref(), Some("Sintel"));
+    }
+
+    #[test]
+    fn magnet_display_name_reads_plus_as_space() {
+        let hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
+        let plus = format!("magnet:?xt=urn:btih:{hash}&dn=Big+Buck+Bunny");
+        assert_eq!(
+            magnet_display_name(&plus).as_deref(),
+            Some("Big Buck Bunny")
+        );
+        let literal = format!("magnet:?xt=urn:btih:{hash}&dn=C%2B%2B+Primer");
+        assert_eq!(magnet_display_name(&literal).as_deref(), Some("C++ Primer"));
+    }
+
+    #[test]
+    fn folder_made_with_plus_spelling_is_still_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
+        let magnet = format!("magnet:?xt=urn:btih:{hash}&dn=Big+Buck+Bunny");
+        // A pre-3.10.5 build made this folder and marked it with the hash.
+        let legacy = dir.path().join("Big+Buck+Bunny");
+        std::fs::create_dir(&legacy).unwrap();
+        std::fs::write(legacy.join(HASH_MARKER), hash).unwrap();
+        std::fs::write(legacy.join("movie.mp4"), b"x").unwrap();
+        assert_eq!(
+            magnet_sub_folder(dir.path(), &magnet).as_deref(),
+            Some("Big+Buck+Bunny")
+        );
+        assert!(magnet_payload_present(dir.path(), &magnet));
+        assert_eq!(
+            claim_magnet_sub_folder(dir.path(), &magnet).unwrap(),
+            "Big+Buck+Bunny"
+        );
+        // A fresh destination gets the new spelling.
+        let fresh = tempfile::tempdir().unwrap();
+        assert_eq!(
+            claim_magnet_sub_folder(fresh.path(), &magnet).unwrap(),
+            "Big_Buck_Bunny"
+        );
     }
 
     #[test]

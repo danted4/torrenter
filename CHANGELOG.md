@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [3.10.5] - 2026-12-10
+
+### Added
+
+- **Speed limits** (settings → downloads, on desktop, Android and iOS): a **download limit** for everything that is downloading (torrents, HTTP and debrid together) and an **upload limit** for share-mode torrents, from 0.5 to 50 MB/s and 0.1 to 10 MB/s, off by default. They cap the total, not each job, and apply to running jobs at once. The total is shared fairly: a job that can't use its share (a slow swarm or server) keeps a little more than it uses and the rest goes to the others. Queued, paused and seeding jobs take no share of the download limit. iOS has the download limit only, since it never uploads. The CLI and the updater are never limited; MCP applies the saved limit but can't change it.
+- **README:** how to get new Android releases automatically with Obtainium.
+
+### Fixed
+
+- **Spaces in torrent names:** a magnet whose name was written with `+` for spaces (`dn=Big+Buck+Bunny`, as most sites do) showed as "Big+Buck+Bunny" and saved to a folder of that name. `+` now reads as a space (a real plus is `%2B`), so the job shows "Big Buck Bunny" and saves to `Big_Buck_Bunny`. Downloads already saved under the old name are still found, so they restore and resume where they are.
+
 ## [3.10.4] - 2026-12-05
 
 ### Changed

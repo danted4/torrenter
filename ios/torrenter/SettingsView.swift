@@ -114,6 +114,22 @@ struct SettingsView: View {
                 }
             }
             tile(
+                "download limit",
+                "MB/s, all running downloads together (peers, HTTP and debrid), shared fairly",
+                stacked: true
+            ) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        chip("off", on: owner.downloadLimit == 0) { owner.downloadLimit = 0 }
+                        ForEach(speedLimitChoices(upload: false), id: \.kib) { choice in
+                            chip(choice.label, on: owner.downloadLimit == Int(choice.kib)) {
+                                owner.downloadLimit = Int(choice.kib)
+                            }
+                        }
+                    }
+                }
+            }
+            tile(
                 "remove from debrid account after download",
                 "once every file has arrived; only torrents torrenter added"
             ) {

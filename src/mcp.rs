@@ -263,6 +263,8 @@ impl Mcp {
         let jobs_path = torrenter::jobs::jobs_path().unwrap_or_else(|_| dest.join("jobs.json"));
         let session = Session::open_leech(dest, jobs_path);
         session.set_connections(config.connections);
+        let (download_limit, upload_limit) = torrenter::update::effective_speed_limits(&config);
+        session.set_speed_limits(download_limit, upload_limit);
         session.set_max_downloads(config.max_downloads);
         session.set_debrid_remove_after(config.debrid_remove_after);
         let notices = Arc::new(Mutex::new(Vec::new()));

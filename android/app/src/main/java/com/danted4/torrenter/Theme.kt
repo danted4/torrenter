@@ -97,6 +97,8 @@ object Prefs {
     const val DEBRID_ROUTE = "debridRoute"
     const val CONNECTIONS = "connections"
     const val MAX_DOWNLOADS = "maxDownloads"
+    const val DOWNLOAD_LIMIT = "downloadLimit"
+    const val UPLOAD_LIMIT = "uploadLimit"
     const val REMOVE_AFTER = "debridRemoveAfter"
 
     /** Remembered debrid service for magnet jobs; null is off. */
@@ -141,6 +143,22 @@ object Prefs {
     }
 
     fun maxDownloadsArg(max: Int): UByte = max.coerceIn(1, 8).toUByte()
+
+    /** Total speed limits in KiB/s; 0 is no limit. */
+    fun speedLimit(
+        prefs: SharedPreferences,
+        upload: Boolean,
+    ): Int = prefs.getInt(if (upload) UPLOAD_LIMIT else DOWNLOAD_LIMIT, 0)
+
+    fun saveSpeedLimit(
+        prefs: SharedPreferences,
+        upload: Boolean,
+        kib: Int,
+    ) {
+        prefs.edit().putInt(if (upload) UPLOAD_LIMIT else DOWNLOAD_LIMIT, kib).apply()
+    }
+
+    fun speedLimitArg(kib: Int): UInt? = if (kib > 0) kib.toUInt() else null
 
     fun saveSeed(
         prefs: SharedPreferences,

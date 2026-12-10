@@ -401,6 +401,11 @@ void uniffi_torrenter_fn_method_engine_set_max_downloads(void*_Nonnull ptr, Rust
 void uniffi_torrenter_fn_method_engine_set_seed(void*_Nonnull ptr, int8_t seed, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_METHOD_ENGINE_SET_SPEED_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_METHOD_ENGINE_SET_SPEED_LIMITS
+void uniffi_torrenter_fn_method_engine_set_speed_limits(void*_Nonnull ptr, RustBuffer download_kib, RustBuffer upload_kib, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_METHOD_ENGINE_STOP
 #define UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_METHOD_ENGINE_STOP
 void uniffi_torrenter_fn_method_engine_stop(void*_Nonnull ptr, uint64_t id, RustCallStatus *_Nonnull out_status
@@ -426,6 +431,11 @@ RustBuffer uniffi_torrenter_fn_func_debrid_services(RustCallStatus *_Nonnull out
 #ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_FUNC_INSPECT_TORRENT_FILE
 #define UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_FUNC_INSPECT_TORRENT_FILE
 RustBuffer uniffi_torrenter_fn_func_inspect_torrent_file(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_FUNC_SPEED_LIMIT_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_FUNC_SPEED_LIMIT_CHOICES
+RustBuffer uniffi_torrenter_fn_func_speed_limit_choices(int8_t upload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_FN_FUNC_TITLE_PARTS
@@ -732,6 +742,12 @@ uint16_t uniffi_torrenter_checksum_func_inspect_torrent_file(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_FUNC_SPEED_LIMIT_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_FUNC_SPEED_LIMIT_CHOICES
+uint16_t uniffi_torrenter_checksum_func_speed_limit_choices(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_FUNC_TITLE_PARTS
 #define UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_FUNC_TITLE_PARTS
 uint16_t uniffi_torrenter_checksum_func_title_parts(void
@@ -897,6 +913,12 @@ uint16_t uniffi_torrenter_checksum_method_engine_set_max_downloads(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_METHOD_ENGINE_SET_SEED
 #define UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_METHOD_ENGINE_SET_SEED
 uint16_t uniffi_torrenter_checksum_method_engine_set_seed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_METHOD_ENGINE_SET_SPEED_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_TORRENTER_CHECKSUM_METHOD_ENGINE_SET_SPEED_LIMITS
+uint16_t uniffi_torrenter_checksum_method_engine_set_speed_limits(void
     
 );
 #endif
