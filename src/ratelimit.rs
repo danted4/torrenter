@@ -235,6 +235,8 @@ pub struct JobRate {
     generation: AtomicU64,
     /// A share-mode torrent: counts for the upload cap.
     uploads: AtomicBool,
+    /// Has held a slot once; a seeder that gave its slot back still uploads.
+    started: AtomicBool,
     /// Wakes the balancer (a job just took a download slot).
     wake: Option<Arc<Notify>>,
 }
@@ -260,6 +262,7 @@ impl JobRate {
     /// The job just took a download slot: rebalance now rather than let it
     /// start on the share it had while it waited.
     pub fn nudge(&self) {
+        self.started.store(true, Ordering::Relaxed);
         if let Some(wake) = &self.wake {
             wake.notify_one();
         }
@@ -316,8 +319,6 @@ struct Entry {
     up_slice: Slice,
     /// Held a download slot at the last rebalance.
     had_slot: bool,
-    /// Has held a slot once; a seeder that gave its slot back still uploads.
-    started: bool,
 }
 
 #[derive(Default)]
@@ -407,7 +408,6 @@ impl RateLimits {
                 down_slice: Slice::default(),
                 up_slice: Slice::default(),
                 had_slot: false,
-                started: false,
             });
             id
         };
@@ -450,7 +450,9 @@ impl RateLimits {
                 entry.down_slice = Slice::default();
             }
             entry.had_slot = downloading;
-            entry.started |= downloading;
+            if downloading {
+                entry.rate.started.store(true, Ordering::Relaxed);
+            }
             // Torrents report librqbit's smooth live speed; HTTP and debrid
             // grow `downloaded` chunk by chunk, so theirs is its slope.
             let down = entry.down_meter.read(
@@ -472,7 +474,8 @@ impl RateLimits {
                 snapshot.upload_bps.load(Ordering::Relaxed),
             );
             let uploads = entry.rate.uploads.load(Ordering::Relaxed);
-            if uploads && entry.started && !paused {
+            let started = entry.rate.started.load(Ordering::Relaxed);
+            if uploads && started && !paused {
                 up_jobs.push((index, up));
             } else {
                 // Never unlimited: librqbit unpauses before the next rebuild.
@@ -802,6 +805,21 @@ mod tests {
         assert!(second.poll_slot());
         limits.rebalance();
         assert_eq!(second.rate().unwrap().down_share(), 1024 * 1024);
+    }
+
+    #[test]
+    fn a_slot_held_between_rebalances_still_counts_for_upload() {
+        let slots = crate::slots::Slots::new(1);
+        let limits = RateLimits::new();
+        limits.set_caps(None, Some(512));
+        let seeder = Arc::new(JobSnapshot::default());
+        seeder.attach_slot(Arc::clone(&slots), 1);
+        let _guard = limits.register(&seeder, true);
+        assert_eq!(seeder.rate().unwrap().up_share(), FLOOR_BPS);
+        assert!(seeder.poll_slot());
+        seeder.detach_slot();
+        limits.rebalance();
+        assert_eq!(seeder.rate().unwrap().up_share(), 512 * 1024);
     }
 
     #[test]
