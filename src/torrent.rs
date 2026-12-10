@@ -489,6 +489,10 @@ async fn run_torrent(
         }
         None => (0, None),
     };
+    // The speed limit is in place before any peer sends a byte (a new
+    // librqbit session starts unlimited).
+    let mut applied_limits = crate::ratelimit::AppliedShares::default();
+    apply_rate_shares(&progress, session, &mut applied_limits);
     let add = match torrent {
         Some(bytes) => AddTorrent::from_bytes(bytes),
         None => AddTorrent::from_url(magnet_uri),
@@ -581,7 +585,6 @@ async fn run_torrent(
     let mut download_done = false;
     let mut seed_announced = false;
     // Speed-limit shares last given to this job's librqbit session.
-    let mut applied_limits = crate::ratelimit::AppliedShares::default();
     // "2" ends the controls future; never poll it again after that.
     let mut controls_done = false;
     loop {

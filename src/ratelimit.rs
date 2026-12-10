@@ -174,15 +174,19 @@ impl Bucket {
     pub fn set_rate(&self, bps: u64) {
         let mut state = lock(&self.state);
         Self::refill(&mut state);
+        let old = state.rate;
         state.rate = bps;
         if bps == 0 {
             state.tokens = 0.0;
-        } else {
-            // At most one second of credit, and at most one second of debt:
-            // a chunk taken under a higher rate is not paid off at a lower
-            // one for many seconds.
-            state.tokens = state.tokens.clamp(-(bps as f64), bps as f64);
+            return;
         }
+        if old > 0 && old != bps && state.tokens < 0.0 {
+            // Debt keeps its remaining wait time: a chunk taken under a
+            // higher rate is not paid off at a lower one for many seconds,
+            // and nothing is forgiven when the rate stays the same.
+            state.tokens *= bps as f64 / old as f64;
+        }
+        state.tokens = state.tokens.min(bps as f64);
     }
 
     fn refill(state: &mut BucketState) {
@@ -835,6 +839,35 @@ mod tests {
         let start = Instant::now();
         waiter.await.unwrap();
         assert!(start.elapsed() <= Duration::from_millis(400));
+    }
+
+    #[tokio::test]
+    async fn resetting_the_same_rate_forgives_no_debt() {
+        let bucket = Arc::new(Bucket::default());
+        bucket.set_rate(100_000);
+        let start = Instant::now();
+        // One big chunk (2 s of debt) while the balancer re-sets the rate.
+        let take = bucket.take(200_000);
+        tokio::pin!(take);
+        loop {
+            tokio::select! {
+                _ = &mut take => break,
+                _ = tokio::time::sleep(Duration::from_millis(100)) => bucket.set_rate(100_000),
+            }
+        }
+        let secs = start.elapsed().as_secs_f64();
+        assert!(secs >= 1.9, "took {secs}s");
+        // Halving the rate mid-wait keeps the wait time, not the bytes.
+        let start = Instant::now();
+        let waiter = {
+            let bucket = Arc::clone(&bucket);
+            tokio::spawn(async move { bucket.take(100_000).await })
+        };
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        bucket.set_rate(50_000);
+        waiter.await.unwrap();
+        let secs = start.elapsed().as_secs_f64();
+        assert!((0.9..1.4).contains(&secs), "took {secs}s");
     }
 
     #[test]
