@@ -85,6 +85,9 @@ struct SettingsView: View {
         }
     }
 
+    /// Constants from the engine: read once, not on every body pass.
+    private static let downloadLimitChoices = speedLimitChoices(upload: false)
+
     private var downloads: some View {
         Group {
             pageTitle("downloads")
@@ -121,7 +124,7 @@ struct SettingsView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         chip("off", on: owner.downloadLimit == 0) { owner.downloadLimit = 0 }
-                        ForEach(speedLimitChoices(upload: false), id: \.kib) { choice in
+                        ForEach(Self.downloadLimitChoices, id: \.kib) { choice in
                             chip(choice.label, on: owner.downloadLimit == Int(choice.kib)) {
                                 owner.downloadLimit = Int(choice.kib)
                             }

@@ -414,10 +414,20 @@ impl JobSnapshot {
     /// is its turn) or it has no place in a queue at all.
     pub fn poll_slot(&self) -> bool {
         let paused = self.is_paused();
-        match mutex_lock(&self.slot).as_mut() {
-            Some(ticket) => ticket.poll(paused),
-            None => true,
+        let (holds, taken_now) = match mutex_lock(&self.slot).as_mut() {
+            Some(ticket) => {
+                let before = ticket.holding();
+                let holds = ticket.poll(paused);
+                (holds, holds && !before)
+            }
+            None => (true, false),
+        };
+        if taken_now {
+            if let Some(rate) = self.rate() {
+                rate.nudge();
+            }
         }
+        holds
     }
 
     fn slots(&self) -> Option<Arc<Slots>> {

@@ -13,7 +13,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- **Spaces in torrent names:** a magnet whose name was written with `+` for spaces (`dn=Big+Buck+Bunny`, as most sites do) showed as "Big+Buck+Bunny" and saved to a folder of that name. `+` now reads as a space (a real plus is `%2B`), so the job shows "Big Buck Bunny" and saves to `Big_Buck_Bunny`. Downloads already saved under the old name are still found, so they restore and resume where they are.
+- **Spaces in torrent names:** a magnet whose name was written with `+` for spaces (`dn=Big+Buck+Bunny`, as most sites do) showed as "Big+Buck+Bunny" and saved to a folder of that name. `+` now reads as a space (a real plus is `%2B`), so the job shows "Big Buck Bunny" and saves to `Big_Buck_Bunny`. Downloads already saved under the old name are still found, so they restore and resume where they are. Saved jobs show the new title from their next launch. A `+` meant as a real plus but not written as `%2B` (`dn=Notepad++`) now reads as a space too, until the torrent's metadata gives its real name.
 
 ## [3.10.4] - 2026-12-05
 

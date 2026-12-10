@@ -145,6 +145,8 @@ fun SettingsScreen(
                     }
                     listOf(false, true).forEach { upload ->
                         val current = if (upload) uploadLimit else downloadLimit
+                        // Constants from the engine: read once, not on every recomposition.
+                        val choices = remember(upload) { speedLimitChoices(upload) }
                         Tile(
                             if (upload) "upload limit" else "download limit",
                             if (upload) {
@@ -160,7 +162,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Chip("off", current == 0, palette) { onSpeedLimit(upload, 0) }
-                                speedLimitChoices(upload).forEach { choice ->
+                                choices.forEach { choice ->
                                     val kib = choice.kib.toInt()
                                     Chip(choice.label, current == kib, palette) { onSpeedLimit(upload, kib) }
                                 }

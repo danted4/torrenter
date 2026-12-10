@@ -376,15 +376,10 @@ impl Session {
         self.slots.cap()
     }
 
-    /// Global speed limits in KiB/s (`None` = no limit), shared fairly
+    /// Global speed limits in KiB/s (`None` or 0 = no limit), shared fairly
     /// between running jobs. Applies live.
     pub fn set_speed_limits(&self, download_kib: Option<u32>, upload_kib: Option<u32>) {
         self.limits.set_caps(download_kib, upload_kib);
-    }
-
-    /// (download, upload) limits in bytes/s, 0 = none.
-    pub fn speed_limits(&self) -> (u64, u64) {
-        self.limits.caps()
     }
 
     /// A download hit a full disk: waiting jobs do not start until something
@@ -1560,19 +1555,7 @@ fn engine_loop(
     let _keep_alive = thread::spawn(move || {
         runtime.block_on(std::future::pending::<()>());
     });
-    {
-        // Ends with the engine: the session dropped the only other handle.
-        let limits = Arc::downgrade(&limits);
-        handle.spawn(async move {
-            loop {
-                tokio::time::sleep(crate::ratelimit::REBALANCE_EVERY).await;
-                let Some(limits) = limits.upgrade() else {
-                    return;
-                };
-                limits.rebalance();
-            }
-        });
-    }
+    handle.spawn(RateLimits::run_balancer(Arc::downgrade(&limits)));
     while let Ok(cmd) = rx.recv() {
         let tx = tx.clone();
         let slots = Arc::clone(&slots);

@@ -75,19 +75,20 @@ pub(crate) fn normalize_info_hash(hash: &str) -> String {
 /// The magnet's `dn`, decoded the way browsers and trackers write it: `+` is
 /// a space (form encoding) and `%2B` a real plus.
 pub fn magnet_display_name(magnet_uri: &str) -> Option<String> {
-    dn_value(magnet_uri).and_then(|value| decode_dn(&value.replace('+', " ")))
+    dn_values(magnet_uri).find_map(|value| decode_dn(&value.replace('+', " ")))
 }
 
 /// The `dn` as builds before 3.10.5 decoded it (`+` kept). Folders those
 /// builds made keep that spelling, so restore and restart still find them.
 fn legacy_display_name(magnet_uri: &str) -> Option<String> {
-    dn_value(magnet_uri).and_then(decode_dn)
+    dn_values(magnet_uri).find_map(decode_dn)
 }
 
-fn dn_value(magnet_uri: &str) -> Option<&str> {
+/// Every `dn=` value in order; the first that decodes to a name wins.
+fn dn_values(magnet_uri: &str) -> impl Iterator<Item = &str> {
     magnet_uri
         .split(['?', '&'])
-        .find_map(|part| part.strip_prefix("dn="))
+        .filter_map(|part| part.strip_prefix("dn="))
 }
 
 fn decode_dn(value: &str) -> Option<String> {
@@ -452,21 +453,22 @@ fn apply_live_stats(progress: &ProgressHandle, stats: &librqbit::TorrentStats, s
 }
 
 /// Copies the job's speed-limit shares into its own librqbit session (one
-/// session per job), skipping small changes: each change rebuilds librqbit's
-/// limiter with a fresh burst.
-fn apply_rate_shares(progress: &ProgressHandle, session: &Session, applied: &mut (u64, u64)) {
+/// session per job); `AppliedShares` skips small and too-frequent changes.
+fn apply_rate_shares(
+    progress: &ProgressHandle,
+    session: &Session,
+    applied: &mut crate::ratelimit::AppliedShares,
+) {
     let Some(rate) = progress.snapshot().and_then(|snapshot| snapshot.rate()) else {
         return;
     };
     let to_limit = |bps: u64| std::num::NonZeroU32::new(bps.min(u64::from(u32::MAX)) as u32);
-    let (down, up) = (rate.down_share(), rate.up_share());
-    if crate::ratelimit::share_changed(applied.0, down) {
+    let (down, up) = applied.next(&rate);
+    if let Some(down) = down {
         session.ratelimits.set_download_bps(to_limit(down));
-        applied.0 = down;
     }
-    if crate::ratelimit::share_changed(applied.1, up) {
+    if let Some(up) = up {
         session.ratelimits.set_upload_bps(to_limit(up));
-        applied.1 = up;
     }
 }
 
@@ -579,7 +581,7 @@ async fn run_torrent(
     let mut download_done = false;
     let mut seed_announced = false;
     // Speed-limit shares last given to this job's librqbit session.
-    let mut applied_limits = (0u64, 0u64);
+    let mut applied_limits = crate::ratelimit::AppliedShares::default();
     // "2" ends the controls future; never poll it again after that.
     let mut controls_done = false;
     loop {
@@ -887,6 +889,9 @@ mod tests {
         );
         let literal = format!("magnet:?xt=urn:btih:{hash}&dn=C%2B%2B+Primer");
         assert_eq!(magnet_display_name(&literal).as_deref(), Some("C++ Primer"));
+        // An empty first dn is skipped, as before.
+        let second = format!("magnet:?xt=urn:btih:{hash}&dn=&dn=Sintel");
+        assert_eq!(magnet_display_name(&second).as_deref(), Some("Sintel"));
     }
 
     #[test]

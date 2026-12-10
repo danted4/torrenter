@@ -901,21 +901,28 @@ pub fn effective_max_downloads(config: &AppConfig) -> usize {
         .unwrap_or(crate::slots::DEFAULT_MAX_DOWNLOADS)
 }
 
-/// KiB/s, `None` = no limit (the key is left out).
+/// A saved limit as it applies: `None` or 0 = no limit, else clamped.
+fn speed_limit(kib: Option<u32>) -> Option<u32> {
+    kib.filter(|&kib| kib > 0)
+        .map(crate::ratelimit::clamp_limit_kib)
+}
+
+/// KiB/s, `None` or 0 = no limit (the key is left out).
 pub fn set_download_limit(kib: Option<u32>) -> Result<AppConfig> {
-    edit_config(|config| config.download_limit = kib.map(crate::ratelimit::clamp_limit_kib))
+    edit_config(|config| config.download_limit = speed_limit(kib))
 }
 
-/// KiB/s, `None` = no limit (the key is left out).
+/// KiB/s, `None` or 0 = no limit (the key is left out).
 pub fn set_upload_limit(kib: Option<u32>) -> Result<AppConfig> {
-    edit_config(|config| config.upload_limit = kib.map(crate::ratelimit::clamp_limit_kib))
+    edit_config(|config| config.upload_limit = speed_limit(kib))
 }
 
-/// (download, upload) limits in KiB/s as saved, clamped; `None` = no limit.
+/// (download, upload) limits in KiB/s as they apply; `None` = no limit
+/// (unset or 0, the same as on the phones).
 pub fn effective_speed_limits(config: &AppConfig) -> (Option<u32>, Option<u32>) {
     (
-        config.download_limit.map(crate::ratelimit::clamp_limit_kib),
-        config.upload_limit.map(crate::ratelimit::clamp_limit_kib),
+        speed_limit(config.download_limit),
+        speed_limit(config.upload_limit),
     )
 }
 
@@ -1017,6 +1024,8 @@ mod tests {
         assert_eq!(effective_speed_limits(&config), (None, None));
         let text = serde_json::to_string(&config).unwrap();
         assert!(!text.contains("download_limit") && !text.contains("upload_limit"));
+        config.download_limit = Some(0);
+        assert_eq!(effective_speed_limits(&config), (None, None), "0 is off");
         config.download_limit = Some(1);
         config.upload_limit = Some(u32::MAX);
         assert_eq!(
